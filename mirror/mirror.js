@@ -6,7 +6,7 @@
   var KEY = 'untyp_yt_session';
   var ZOOMS = [{ name: 'Chat', crop: 0.62, cx: 0.58 }, { name: 'Groß', crop: 0.46, cx: 0.58 }, { name: 'Sehr groß', crop: 0.32, cx: 0.58 }, { name: 'Ganz', crop: 1, cx: 0.5 }];
   var DRAG = !!window.MIRROR_DRAG, STAGE_H = 504;
-  var st = { screen: 'pair', since: null, zoom: 0, w: 0, h: 0, timer: null, busy: false, px: 0, py: 0, scale: 1, move: false, active: Date.now() };
+  var st = { screen: 'pair', since: null, zoom: 0, w: 0, h: 0, timer: null, busy: false, px: 0, py: 0, scale: 1, move: false, active: Date.now(), narrow: false };
 
   function session() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function api(fn, body) {
@@ -86,6 +86,12 @@
       if (d.none) { $('v-msg').textContent = 'Kein Mac verbunden.'; $('v-msg').style.display = 'grid'; }
       else if (d.jpeg_b64) {
         st.since = d.updated_at; st.w = d.w; st.h = d.h; st.active = Date.now();
+        // schmales Fenster (Brillen-Modus) -> ganze Breite zeigen; breites Fenster -> Chat-Ausschnitt
+        var narrow = d.w < d.h * 0.9;
+        if (narrow !== st.narrow) {
+          st.narrow = narrow; st.zoom = narrow ? ZOOMS.length - 1 : 0; st.px = 0; st.py = 0;
+          $('b-glass').innerHTML = narrow ? 'Mac<br>normal' : 'Brillen-<br>Modus';
+        }
         $('frame').src = 'data:image/jpeg;base64,' + d.jpeg_b64;
         $('v-msg').style.display = 'none'; layout();
       } else if (!d.online && !st.w) { $('v-msg').textContent = 'Mac ist offline – Programm am Mac starten.'; }
@@ -96,7 +102,7 @@
   }
 
   // ---------- Bedienung ----------
-  var PAGES = [['b-say', 'b-send', 'b-zoom', 'b-move', 'b-more'], ['b-fup', 'b-fdn', 'b-new', 'b-less']];
+  var PAGES = [['b-say', 'b-send', 'b-zoom', 'b-move', 'b-more'], ['b-fup', 'b-fdn', 'b-glass', 'b-new', 'b-less']];
   var bar = PAGES[0];
   function setPage(n, focusId) {
     bar = PAGES[n];
@@ -106,6 +112,12 @@
   $('b-more').addEventListener('click', function () { setPage(1); });
   $('b-less').addEventListener('click', function () { setPage(0, 'b-more'); });
   // Schriftgröße: vergrößert die Darstellung in der Claude-App am Mac (wie Cmd und +)
+  // Brillen-Modus: macht das Claude-Fenster am Mac schmal wie ein Handy (und wieder zurück)
+  $('b-glass').addEventListener('click', function () {
+    if (st.narrow) { cmd('focus', 'glass_off'); toast('Mac-Fenster wieder normal'); }
+    else { cmd('focus', 'glass_on'); toast('Brillen-Modus: Fenster wird schmal'); }
+    setPage(0);
+  });
   $('b-fup').addEventListener('click', function () { cmd('focus', 'font_up'); toast('Schrift größer'); });
   $('b-fdn').addEventListener('click', function () { cmd('focus', 'font_down'); toast('Schrift kleiner'); });
   function setMove(on) {
