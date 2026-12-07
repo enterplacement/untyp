@@ -1,0 +1,158 @@
+// untyp YouTube: fest eingeloggt per Geräte-Code, Startseite mit Abos / Shorts / Trends, Player.
+(function () {
+  var CFG = window.UNTYP_CFG || {};
+  var KEY_STORE = 'untyp_yt_session';
+  var $ = function (id) { return document.getElementById(id); };
+  var screens = { login: $('s-login'), feed: $('s-feed'), player: $('s-player') };
+  var playerBox = document.querySelector('.player-box');
+  var state = { screen: null, tab: 'abos', items: [], list: [], index: 0, lastCard: null, player: null, ready: false, playing: false, cache: {} };
+
+  function show(name, focusEl) {
+    Object.keys(screens).forEach(function (k) { screens[k].classList.toggle('active', k === name); });
+    state.screen = name;
+    playerBox.classList.toggle('parked', name !== 'player'); // nie im DOM verschieben (iframe würde neu laden)
+    GlassNav.focusFirst(focusEl);
+  }
+
+  // ---------- Server ----------
+  function api(fn, body) {
+    return fetch(CFG.base + '/' + fn, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {})
+    }).then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
+  }
+  function session() { try { return localStorage.getItem(KEY_STORE); } catch (e) { return null; } }
+  function setSession(v) { try { v ? localStorage.setItem(KEY_STORE, v) : localStorage.removeItem(KEY_STORE); } catch (e) {} }
+
+  // ---------- Login per Code ----------
+  var pollTimer = null;
+  function startLogin() {
+    clearTimeout(pollTimer);
+    show('login', $('l-retry'));
+    $('l-code').textContent = '…'; $('l-status').textContent = 'Hole Code …';
+    api('yt-auth-start').then(function (d) {
+      if (!d.user_code) { $('l-status').textContent = 'Code konnte nicht geladen werden.'; return; }
+      $('l-code').textContent = d.user_code;
+      $('l-url').textContent = (d.verification_url || 'google.com/device').replace(/^https?:\/\/(www\.)?/, '');
+      $('l-status').textContent = 'Warte auf Bestätigung am Handy …';
+      var wait = (d.interval || 5) * 1000, until = Date.now() + (d.expires_in || 1800) * 1000;
+      (function poll() {
+        if (Date.now() > until) { $('l-status').textContent = 'Code abgelaufen – neuen Code holen.'; return; }
+        pollTimer = setTimeout(function () {
+          api('yt-auth-poll', { device_code: d.device_code }).then(function (p) {
+            if (p.status === 'ok') { setSession(p.session_key); openFeed('abos'); }
+            else if (p.status === 'pending') poll();
+            else if (p.status === 'slow_down') { wait += 5000; poll(); }
+            else $('l-status').textContent = 'Anmeldung fehlgeschlagen – neuen Code holen.';
+          }).catch(function () { poll(); });
+        }, wait);
+      })();
+    }).catch(function () { $('l-status').textContent = 'Keine Verbindung.'; });
+  }
+  $('l-retry').addEventListener('click', startLogin);
+
+  // ---------- Feed ----------
+  function fmtViews(n) {
+    if (!n && n !== 0) return '';
+    if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.', ',').replace(',0', '') + ' Mio. Aufrufe';
+    if (n >= 1e3) return Math.round(n / 1e3) + ' Tsd. Aufrufe';
+    return n + ' Aufrufe';
+  }
+  function fmtAgo(iso) {
+    var s = (Date.now() - new Date(iso).getTime()) / 1000;
+    var u = [[31536000, 'Jahr', 'Jahren'], [2592000, 'Monat', 'Monaten'], [604800, 'Woche', 'Wochen'], [86400, 'Tag', 'Tagen'], [3600, 'Stunde', 'Stunden'], [60, 'Minute', 'Minuten']];
+    for (var i = 0; i < u.length; i++) { var n = Math.floor(s / u[i][0]); if (n >= 1) return 'vor ' + n + ' ' + (n === 1 ? u[i][1] : u[i][2]); }
+    return 'gerade eben';
+  }
+  function fmtDur(sec) {
+    sec = sec || 0; var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    var ss = (s < 10 ? '0' : '') + s; return h ? h + ':' + (m < 10 ? '0' : '') + m + ':' + ss : m + ':' + ss;
+  }
+  function esc(t) { return String(t || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function openFeed(tab) {
+    state.tab = tab;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+    show('feed', document.querySelector('[data-tab="' + tab + '"]'));
+    var box = $('feed');
+    var src = tab === 'trends' ? 'trends' : 'abos';
+    if (state.cache[src]) { render(state.cache[src]); return; }
+    box.innerHTML = '<div class="empty">Lade Videos …</div>';
+    api('yt-feed', { session_key: session(), tab: src }).then(function (d) {
+      if (d._status === 401 || d.error === 'no_session') { setSession(null); startLogin(); return; }
+      if (!d.items) { box.innerHTML = '<div class="empty">Videos konnten nicht geladen werden.</div>'; return; }
+      state.cache[src] = d.items; if (state.tab === tab) render(d.items);
+    }).catch(function () { box.innerHTML = '<div class="empty">Keine Verbindung.</div>'; });
+  }
+  function render(all) {
+    var tab = state.tab;
+    var items = all.filter(function (v) { return tab === 'shorts' ? v.isShort : (tab === 'abos' ? !v.isShort : true); });
+    state.list = items;
+    var box = $('feed'); box.innerHTML = '';
+    if (!items.length) { box.innerHTML = '<div class="empty">Hier ist gerade nichts.</div>'; return; }
+    items.forEach(function (v, i) {
+      var b = document.createElement('button');
+      b.className = 'card' + (tab === 'shorts' ? ' short' : ''); b.setAttribute('data-f', '');
+      b.innerHTML = '<div class="th"><img alt="" loading="lazy" src="' + esc(v.thumb) + '"><span class="dur">' + fmtDur(v.duration) + '</span></div>' +
+        '<div class="row"><div class="av">' + esc((v.channel || '?').charAt(0)) + '</div><div><div class="ti">' + esc(v.title) + '</div>' +
+        '<div class="me">' + esc(v.channel) + ' · ' + fmtViews(v.views) + ' · ' + fmtAgo(v.publishedAt) + '</div></div></div>';
+      b.addEventListener('click', function () { state.lastCard = b; play(i); });
+      box.appendChild(b);
+    });
+    box.scrollTop = 0;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
+    b.addEventListener('click', function () { openFeed(b.getAttribute('data-tab')); });
+  });
+
+  // ---------- Player ----------
+  window.onYouTubeIframeAPIReady = function () {
+    state.player = new YT.Player('yt', {
+      width: 552, height: 310,
+      playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 0, fs: 0, iv_load_policy: 3 },
+      events: {
+        onReady: function () { state.ready = true; },
+        onStateChange: function (e) {
+          if (e.data === YT.PlayerState.PLAYING) { state.playing = true; $('btn-toggle').textContent = 'Pause'; }
+          if (e.data === YT.PlayerState.PAUSED) { state.playing = false; $('btn-toggle').textContent = 'Play'; }
+          if (e.data === YT.PlayerState.ENDED) { step(1); }
+        },
+        onError: function () { $('v-sub').textContent = 'Video hier nicht abspielbar – Weiter wählen'; }
+      }
+    });
+  };
+  var s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
+
+  function play(i) {
+    if (!state.list[i]) return;
+    state.index = i;
+    var v = state.list[i];
+    if (state.screen !== 'player') { history.pushState({ s: 'player' }, ''); show('player', $('btn-toggle')); }
+    $('v-title').textContent = v.title;
+    $('v-sub').textContent = v.channel + ' · ' + fmtViews(v.views) + ' · ' + fmtAgo(v.publishedAt);
+    if (state.ready) state.player.loadVideoById(v.id);
+  }
+  function step(d) { var n = state.index + d; if (n >= 0 && n < state.list.length) play(n); }
+  document.querySelector('.controls').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b || !state.player) return;
+    var a = b.getAttribute('data-act');
+    if (a === 'toggle') { state.playing ? state.player.pauseVideo() : state.player.playVideo(); }
+    if (a === 'next') step(1);
+    if (a === 'prev') step(-1);
+  });
+
+  // ---------- Zurück ----------
+  GlassNav.onBack = function () { history.back(); };
+  window.addEventListener('popstate', function () {
+    if (state.screen === 'player') {
+      try { state.player.pauseVideo(); } catch (e) {}
+      var cards = $('feed').querySelectorAll('.card');
+      show('feed', cards[state.index] || state.lastCard);
+    } else { location.href = '../index.html'; }
+  });
+  history.replaceState({ s: 'feed' }, '');
+
+  // ---------- Start ----------
+  if (session()) openFeed('abos'); else startLogin();
+})();

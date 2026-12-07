@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <meta name="description" content="untyp YouTube – dein YouTube-Feed auf der Meta Ray-Ban Display">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+  <title>untyp · YouTube</title>
+  <link rel="stylesheet" href="../shared/glass.css">
+  <link rel="stylesheet" href="yt.css">
+</head>
+<body>
+  <main class="app-root yt">
+    <!-- Anmeldung per Code -->
+    <section class="screen" id="s-login">
+      <div class="login">
+        <div class="login-eyebrow">YouTube verbinden</div>
+        <div class="login-step">Öffne am Handy</div>
+        <div class="login-url" id="l-url">google.com/device</div>
+        <div class="login-step">und gib diesen Code ein:</div>
+        <div class="login-code" id="l-code">…</div>
+        <div class="login-hint" id="l-status">Warte auf Bestätigung …</div>
+        <button class="pill" data-f id="l-retry">Neuen Code holen</button>
+      </div>
+    </section>
+
+    <!-- Feed -->
+    <section class="screen" id="s-feed">
+      <header class="yt-head">
+        <div class="yt-mark"></div>
+        <div class="yt-title">Startseite</div>
+        <nav class="tabs" aria-label="Bereiche">
+          <button class="pill" data-f data-tab="abos">Abos</button>
+          <button class="pill" data-f data-tab="shorts">Shorts</button>
+          <button class="pill" data-f data-tab="trends">Trends</button>
+        </nav>
+      </header>
+      <div class="feed" id="feed"><div class="empty">Lade Videos …</div></div>
+    </section>
+
+    <!-- Player -->
+    <section class="screen" id="s-player">
+      <div class="player-slot"></div>
+      <div class="p-meta">
+        <div class="p-title" id="v-title">Video</div>
+        <div class="p-sub" id="v-sub"></div>
+      </div>
+      <div class="controls">
+        <button class="pill ctl" data-f data-act="prev" aria-label="Vorheriges Video">‹ Vorher</button>
+        <button class="pill ctl main" data-f data-act="toggle" id="btn-toggle">Pause</button>
+        <button class="pill ctl" data-f data-act="next" aria-label="Nächstes Video">Weiter ›</button>
+      </div>
+    </section>
+    <div class="player-box parked"><div id="yt"></div></div>
+  </main>
+  <script src="../shared/nav.js"></script>
+  <script src="config.js"></script>
+  <script src="yt.js"></script>
+</body>
+</html>
