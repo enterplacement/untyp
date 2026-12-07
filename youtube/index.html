@@ -32,9 +32,9 @@
         <div class="yt-mark"></div>
         <div class="yt-title">Startseite</div>
         <nav class="tabs" aria-label="Bereiche">
-          <button class="pill" data-f data-tab="abos">Abos</button>
-          <button class="pill" data-f data-tab="shorts">Shorts</button>
-          <button class="pill" data-f data-tab="trends">Trends</button>
+          <button class="pill" tabindex="-1" data-tab="abos">Abos</button>
+          <button class="pill" tabindex="-1" data-tab="shorts">Shorts</button>
+          <button class="pill" tabindex="-1" data-tab="trends">Trends</button>
         </nav>
       </header>
       <div class="feed" id="feed"><div class="empty">Lade Videos …</div></div>
@@ -42,15 +42,11 @@
 
     <!-- Player -->
     <section class="screen" id="s-player">
-      <div class="player-slot"></div>
-      <div class="p-meta">
+      <button class="tap" data-f id="btn-toggle" aria-label="Pause oder Abspielen"></button>
+      <div class="osd" id="osd">
         <div class="p-title" id="v-title">Video</div>
         <div class="p-sub" id="v-sub"></div>
-      </div>
-      <div class="controls">
-        <button class="pill ctl" data-f data-act="prev" aria-label="Vorheriges Video">‹ Vorher</button>
-        <button class="pill ctl main" data-f data-act="toggle" id="btn-toggle">Pause</button>
-        <button class="pill ctl" data-f data-act="next" aria-label="Nächstes Video">Weiter ›</button>
+        <div class="p-hint" id="v-hint">◂ Vorher · Pinch: Pause · Weiter ▸</div>
       </div>
     </section>
     <div class="player-box parked"><div id="yt"></div></div>

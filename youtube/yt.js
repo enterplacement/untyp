@@ -101,7 +101,32 @@
       box.appendChild(b);
     });
     box.scrollTop = 0;
+    if (state.screen === 'feed') focusCard(0);
   }
+
+  // ---------- Steuerung im Feed ----------
+  // Hoch/Runter: durch die Videos. Links/Rechts: direkt Abos / Shorts / Trends wechseln.
+  var TABS = ['abos', 'shorts', 'trends'];
+  function cards() { return Array.prototype.slice.call($('feed').querySelectorAll('.card')); }
+  function focusCard(n) {
+    var c = cards(); if (!c.length) return;
+    n = Math.max(0, Math.min(c.length - 1, n));
+    c[n].focus({ preventScroll: true });
+    c[n].scrollIntoView({ block: n === 0 ? 'end' : 'center' });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (state.screen !== 'feed') return;
+    var k = e.key;
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      var t = TABS.indexOf(state.tab) + (k === 'ArrowRight' ? 1 : -1);
+      if (t >= 0 && t < TABS.length) openFeed(TABS[t]);
+    } else if (k === 'ArrowDown' || k === 'ArrowUp') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      var i = cards().indexOf(document.activeElement);
+      focusCard(i < 0 ? 0 : i + (k === 'ArrowDown' ? 1 : -1));
+    }
+  }, true);
   Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
     b.addEventListener('click', function () { openFeed(b.getAttribute('data-tab')); });
   });
@@ -109,16 +134,16 @@
   // ---------- Player ----------
   window.onYouTubeIframeAPIReady = function () {
     state.player = new YT.Player('yt', {
-      width: 552, height: 310,
+      width: 600, height: 338,
       playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 0, fs: 0, iv_load_policy: 3 },
       events: {
         onReady: function () { state.ready = true; },
         onStateChange: function (e) {
-          if (e.data === YT.PlayerState.PLAYING) { state.playing = true; $('btn-toggle').textContent = 'Pause'; }
-          if (e.data === YT.PlayerState.PAUSED) { state.playing = false; $('btn-toggle').textContent = 'Play'; }
+          if (e.data === YT.PlayerState.PLAYING) { state.playing = true; }
+          if (e.data === YT.PlayerState.PAUSED) { state.playing = false; }
           if (e.data === YT.PlayerState.ENDED) { step(1); }
         },
-        onError: function () { $('v-sub').textContent = 'Video hier nicht abspielbar – Weiter wählen'; }
+        onError: function () { osd('Video hier nicht abspielbar – Weiter ▸'); }
       }
     });
   };
@@ -131,24 +156,35 @@
     if (state.screen !== 'player') { history.pushState({ s: 'player' }, ''); show('player', $('btn-toggle')); }
     $('v-title').textContent = v.title;
     $('v-sub').textContent = v.channel + ' · ' + fmtViews(v.views) + ' · ' + fmtAgo(v.publishedAt);
-    if (state.ready) state.player.loadVideoById(v.id);
+    playerBox.classList.toggle('short', !!v.isShort);
+    if (state.ready) { try { state.player.setSize(v.isShort ? 338 : 600, v.isShort ? 600 : 338); } catch (e) {} state.player.loadVideoById(v.id); }
+    osd();
   }
   function step(d) { var n = state.index + d; if (n >= 0 && n < state.list.length) play(n); }
-  document.querySelector('.controls').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-act]'); if (!b || !state.player) return;
-    var a = b.getAttribute('data-act');
-    if (a === 'toggle') { state.playing ? state.player.pauseVideo() : state.player.playVideo(); }
-    if (a === 'next') step(1);
-    if (a === 'prev') step(-1);
+  var osdTimer = null;
+  function osd(text) {
+    if (text) $('v-hint').textContent = text;
+    $('osd').classList.add('show');
+    clearTimeout(osdTimer); osdTimer = setTimeout(function () { $('osd').classList.remove('show'); $('v-hint').textContent = '◂ Vorher · Pinch: Pause · Weiter ▸'; }, 3000);
+  }
+  $('btn-toggle').addEventListener('click', function () {
+    if (!state.player) return;
+    if (state.playing) { state.player.pauseVideo(); osd('Pausiert – Pinch zum Weiterspielen'); }
+    else { state.player.playVideo(); osd(); }
   });
+  document.addEventListener('keydown', function (e) {
+    if (state.screen !== 'player') return;
+    var k = e.key;
+    if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); e.stopImmediatePropagation(); step(k === 'ArrowRight' ? 1 : -1); }
+    else if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); e.stopImmediatePropagation(); osd(); }
+  }, true);
 
   // ---------- Zurück ----------
   GlassNav.onBack = function () { history.back(); };
   window.addEventListener('popstate', function () {
     if (state.screen === 'player') {
       try { state.player.pauseVideo(); } catch (e) {}
-      var cards = $('feed').querySelectorAll('.card');
-      show('feed', cards[state.index] || state.lastCard);
+      show('feed', cards()[state.index] || state.lastCard);
     } else { location.href = '../index.html'; }
   });
   history.replaceState({ s: 'feed' }, '');
