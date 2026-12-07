@@ -101,6 +101,22 @@
     });
   }
 
+  // kurze Rückmeldung für jeden Wischer (damit man sieht, dass er angekommen ist)
+  var nudgeN = 0, nudgeT = null, nudgeDir = '';
+  function nudge(sym) {
+    nudgeN = (sym === nudgeDir && nudgeT) ? nudgeN + 1 : 1; nudgeDir = sym;
+    var el = $('nudge'); el.textContent = sym + (nudgeN > 1 ? ' ' + nudgeN : ''); el.style.display = 'block';
+    clearTimeout(nudgeT); nudgeT = setTimeout(function () { el.style.display = 'none'; nudgeT = null; }, 1200);
+  }
+  // Fokus darf nie verloren gehen – sonst kommen die Wisch-Gesten nicht mehr an
+  var lastFocus = 'b-say';
+  document.addEventListener('focusin', function (e) { if (e.target && e.target.id && bar.indexOf(e.target.id) >= 0) lastFocus = e.target.id; });
+  setInterval(function () {
+    if (st.screen !== 'view') return;
+    var a = document.activeElement;
+    if (!a || bar.indexOf(a.id) < 0) $(bar.indexOf(lastFocus) >= 0 ? lastFocus : bar[0]).focus();
+  }, 400);
+
   // ---------- Bedienung ----------
   var PAGES = [['b-say', 'b-send', 'b-zoom', 'b-move', 'b-more'], ['b-fup', 'b-fdn', 'b-glass', 'b-new', 'b-less']];
   var bar = PAGES[0];
@@ -125,7 +141,10 @@
     $('b-move').textContent = on ? 'Fertig' : 'Bewegen';
     $('movehint').style.display = on ? 'block' : 'none';
   }
-  $('b-move').addEventListener('click', function () { setMove(!st.move); });
+  $('b-move').addEventListener('click', function () { setMove(!st.move); if (st.move) moveIdle(); });
+  // Bewegen-Modus schaltet sich nach 8 Sekunden ohne Wischen von selbst aus
+  var moveT = null;
+  function moveIdle() { clearTimeout(moveT); moveT = setTimeout(function () { if (st.move) setMove(false); }, 8000); }
   $('b-say').addEventListener('change', function () {
     var t = this.value.trim(); this.value = '';
     if (t) { cmd('type_text', t); toast('Eingefügt – „Senden“ zum Abschicken'); $('b-send').focus(); }
@@ -142,18 +161,18 @@
     if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || (k === 'Backspace' && document.activeElement.tagName !== 'INPUT')) {
       e.preventDefault(); back(); return;
     }
-    if (st.screen === 'view' && st.move && k.indexOf('Arrow') === 0) {
-      // Bewegen-Modus: Wischen verschiebt das Bild um ein Stück
+    if (st.screen === 'view' && st.move && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+      // Bewegen-Modus: Wischen links/rechts verschiebt das Bild seitlich.
+      // Hoch/Runter scrollt IMMER den Chat am Mac – auch im Bewegen-Modus.
       e.preventDefault();
       var step = 150 / st.scale;
-      if (k === 'ArrowLeft') st.px -= step; else if (k === 'ArrowRight') st.px += step;
-      else if (k === 'ArrowUp') st.py += step; else st.py -= step;
-      layout(); return;
+      st.px += (k === 'ArrowLeft' ? -step : step);
+      layout(); moveIdle(); return;
     }
     if (st.screen === 'view') {
       var i = bar.indexOf(document.activeElement && document.activeElement.id);
-      if (k === 'ArrowUp') { e.preventDefault(); cmd('scroll_up'); }
-      else if (k === 'ArrowDown') { e.preventDefault(); cmd('scroll_down'); }
+      if (k === 'ArrowUp') { e.preventDefault(); cmd('scroll_up'); nudge('▲'); }
+      else if (k === 'ArrowDown') { e.preventDefault(); cmd('scroll_down'); nudge('▼'); }
       else if (k === 'ArrowLeft' || k === 'ArrowRight') {
         e.preventDefault();
         var n = i < 0 ? 0 : Math.max(0, Math.min(bar.length - 1, i + (k === 'ArrowRight' ? 1 : -1)));

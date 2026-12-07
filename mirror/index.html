@@ -7,7 +7,7 @@
   <meta name="mrbd-web-app-capable" content="yes">
   <meta name="theme-color" content="#000000">
   <title>Claude-Spiegel</title>
-  <link rel="stylesheet" href="../shared/glass.css?v=1796710000">
+  <link rel="stylesheet" href="../shared/glass.css?v=1796730000">
   <style>
     #s-view { padding: 0; }
     .app-root.full { padding: 0; }
@@ -26,6 +26,7 @@
     .bar .b:focus { border-color: var(--focus); background: var(--surface-2); }
     .bar input.b::placeholder { color: var(--text); opacity: 1; }
     .toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: #26292e; color: #fff; padding: 8px 16px; border-radius: 12px; font-size: 15px; display: none; }
+    .nudge { position: absolute; right: 14px; top: 40px; background: rgba(76,201,240,.9); color: #000; font-weight: 800; font-size: 20px; padding: 6px 12px; border-radius: 12px; display: none; }
     .code { font-size: 44px; font-weight: 800; letter-spacing: .15em; }
   </style>
 </head>
@@ -45,7 +46,8 @@
         <div class="msg" id="v-msg">Warte auf Bild vom Mac …</div>
         <div class="dot" id="dot"></div>
         <div class="toast" id="toast"></div>
-        <div class="movehint" id="movehint"><span>Wischen = Bild bewegen · Pinch = fertig</span></div>
+        <div class="nudge" id="nudge"></div>
+        <div class="movehint" id="movehint"><span>Links/Rechts wischen = Bild seitlich bewegen</span></div>
       </div>
       <div class="bar" id="bar">
         <input class="b" id="b-say" type="text" placeholder="🎤 Sprechen" autocomplete="off">
@@ -61,7 +63,7 @@
       </div>
     </section>
   </main>
-  <script src="config.js?v=1796710000"></script>
-  <script src="mirror.js?v=1796710000"></script>
+  <script src="config.js?v=1796730000"></script>
+  <script src="mirror.js?v=1796730000"></script>
 </body>
 </html>
