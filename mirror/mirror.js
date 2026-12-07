@@ -6,7 +6,7 @@
   var KEY = 'untyp_yt_session';
   var ZOOMS = [{ name: 'Chat', crop: 0.62, cx: 0.58 }, { name: 'Groß', crop: 0.46, cx: 0.58 }, { name: 'Sehr groß', crop: 0.32, cx: 0.58 }, { name: 'Ganz', crop: 1, cx: 0.5 }];
   var DRAG = !!window.MIRROR_DRAG, STAGE_H = 504;
-  var st = { screen: 'pair', since: null, zoom: 0, w: 0, h: 0, timer: null, busy: false, px: 0, py: 0, scale: 1, move: false };
+  var st = { screen: 'pair', since: null, zoom: 0, w: 0, h: 0, timer: null, busy: false, px: 0, py: 0, scale: 1, move: false, active: Date.now() };
 
   function session() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function api(fn, body) {
@@ -24,6 +24,7 @@
     clearTimeout(toast.t); toast.t = setTimeout(function () { el.style.display = 'none'; }, 1500);
   }
   function cmd(type, payload) {
+    st.active = Date.now();
     return api('mirror-cmd', { session_key: session(), type: type, payload: payload || null })
       .then(function (d) { if (!d.ok) toast('Nicht gesendet'); }).catch(function () { toast('Keine Verbindung'); });
   }
@@ -84,11 +85,14 @@
       $('dot').classList.toggle('on', !!d.online);
       if (d.none) { $('v-msg').textContent = 'Kein Mac verbunden.'; $('v-msg').style.display = 'grid'; }
       else if (d.jpeg_b64) {
-        st.since = d.updated_at; st.w = d.w; st.h = d.h;
+        st.since = d.updated_at; st.w = d.w; st.h = d.h; st.active = Date.now();
         $('frame').src = 'data:image/jpeg;base64,' + d.jpeg_b64;
         $('v-msg').style.display = 'none'; layout();
       } else if (!d.online && !st.w) { $('v-msg').textContent = 'Mac ist offline – Programm am Mac starten.'; }
-    }).catch(function () {}).then(function () { st.timer = setTimeout(tick, 900); });
+    }).catch(function () {}).then(function () {
+      // schnell nachfragen, solange sich etwas tut; sonst gemächlich
+      st.timer = setTimeout(tick, Date.now() - st.active < 15000 ? 300 : 900);
+    });
   }
 
   // ---------- Bedienung ----------
