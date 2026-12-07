@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <meta name="theme-color" content="#000000">
+  <title>TikTok</title>
+  <link rel="stylesheet" href="../shared/glass.css?v=1796760000">
+  <style>
+    .app-root { padding: 0; }
+    .stage { position: relative; width: 600px; height: 600px; overflow: hidden; background: #000; }
+    .slot { position: absolute; left: 131px; top: 0; width: 338px; height: 600px; background: #000; }
+    .slot iframe { width: 338px; height: 600px; border: 0; display: block; pointer-events: none; }
+    .slot.pre { visibility: hidden; }
+    .side { position: absolute; top: 0; width: 125px; height: 600px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 16px 8px; font-size: 14px; color: var(--text-3); }
+    .side.l { left: 0; align-items: flex-start; }
+    .side.r { right: 0; align-items: flex-end; text-align: right; }
+    .tag { background: #fe2c55; color: #fff; font-weight: 800; font-size: 14px; padding: 5px 10px; border-radius: 10px; }
+    .tag.trend { background: #26292e; }
+    .who { color: #fff; font-weight: 700; font-size: 14px; word-break: break-all; }
+    .cnt { font-size: 22px; font-weight: 800; color: #fff; }
+    .key { color: var(--text-2); font-size: 14px; line-height: 1.5; }
+    .key b { color: #fff; }
+    .snd { background: #4cc9f0; color: #000; font-weight: 800; padding: 5px 10px; border-radius: 10px; font-size: 14px; }
+    .msg { position: absolute; left: 131px; top: 0; width: 338px; height: 600px; display: grid; place-items: center; text-align: center; padding: 24px; font-size: 18px; color: var(--text-2); background: #000; }
+    .toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: #26292e; color: #fff; padding: 8px 16px; border-radius: 12px; font-size: 15px; display: none; white-space: nowrap; }
+    #catch { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; background: none; outline: none; }
+  </style>
+</head>
+<body>
+  <main class="app-root" id="root">
+    <div class="stage" id="stage">
+      <div id="slots"></div>
+      <div class="msg" id="msg">Lade Videos …</div>
+      <div class="side l">
+        <span class="tag" id="tag" style="display:none"></span>
+        <span class="who" id="who"></span>
+        <span class="cnt" id="cnt"></span>
+      </div>
+      <div class="side r">
+        <span class="snd" id="snd">Pinch = Ton an</span>
+        <span class="key"><b>▼</b> weiter<br><b>▲</b> zurück<br><b>Pinch</b> Pause<br><b>▶</b> Ton<br><b>◀</b> von vorn</span>
+      </div>
+      <div class="toast" id="toast"></div>
+      <button id="catch" aria-label="Steuerung"></button>
+    </div>
+  </main>
+  <script src="config.js?v=1796760000"></script>
+  <script src="tt.js?v=1796760000"></script>
+</body>
+</html>
