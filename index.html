@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <meta name="description" content="untyp – Startmenü für eigene Apps auf der Meta Ray-Ban Display">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <title>untyp</title>
+  <link rel="stylesheet" href="shared/glass.css">
+</head>
+<body>
+  <main class="app-root">
+    <section class="screen active">
+      <header class="head">
+        <div class="badge" style="background:#ffffff;color:#000">un</div>
+        <div><p class="eyebrow">Meine Apps</p><h1>untyp</h1></div>
+      </header>
+      <nav class="list" id="apps" aria-label="Apps"></nav>
+      <p class="hint">Wischen zum Auswählen · Pinch zum Öffnen</p>
+    </section>
+  </main>
+  <script src="shared/nav.js"></script>
+  <script>
+    // Neue App hinzufügen: einfach einen Eintrag ergänzen und den Ordner /name/ anlegen.
+    var APPS = [
+      { name: 'YouTube', sub: 'Abos, Shorts, Trends', path: 'youtube/index.html', icon: 'YT', color: '#ff3b3b' }
+    ];
+    var box = document.getElementById('apps');
+    APPS.forEach(function (a) {
+      var b = document.createElement('button');
+      b.className = 'item'; b.setAttribute('data-f', '');
+      b.innerHTML = '<span class="icon" style="background:' + a.color + '">' + a.icon + '</span>' +
+        '<span class="txt"><span class="t" style="display:block">' + a.name + '</span><span class="s" style="display:block">' + a.sub + '</span></span>';
+      b.addEventListener('click', function () { location.href = a.path; });
+      box.appendChild(b);
+    });
+    GlassNav.focusFirst();
+  </script>
+</body>
+</html>
