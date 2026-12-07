@@ -57,6 +57,18 @@
       Promise.all(SYSTEMS.map(function (s) { return check(s[1]); })).then(function (res) {
         SYSTEMS.forEach(function (s, i) { row(s[0], res[i]); });
         var ok = res[0], big = $('big');
+        // Ergebnis an den Mac melden (steht dort im Protokoll), damit es niemand abtippen muss
+        try {
+          var key = localStorage.getItem('untyp_yt_session');
+          var say = function (t) {
+            return fetch('https://untyp.com/api/public/mirror-cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ session_key: key, type: 'focus', payload: t }) }).catch(function () {});
+          };
+          if (key) {
+            say('drmtest widevine=' + (res[0] ? 1 : 0) + ' playready=' + (res[1] ? 1 : 0) + ' fairplay=' + (res[2] ? 1 : 0) + ' eme=' + (navigator.requestMediaKeySystemAccess ? 1 : 0));
+            say('drmtest ua ' + String(navigator.userAgent).replace(/[^A-Za-z0-9 ./_;()-]/g, '').slice(0, 150));
+          }
+        } catch (e) {}
         big.className = 'big ' + (ok ? 'ok' : 'no');
         big.textContent = ok ? 'Technisch möglich' : 'Geht hier nicht';
         $('why').textContent = ok
