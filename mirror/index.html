@@ -7,7 +7,7 @@
   <meta name="mrbd-web-app-capable" content="yes">
   <meta name="theme-color" content="#000000">
   <title>Claude-Spiegel</title>
-  <link rel="stylesheet" href="../shared/glass.css?v=1796690000">
+  <link rel="stylesheet" href="../shared/glass.css?v=1796700000">
   <style>
     #s-view { padding: 0; }
     .app-root.full { padding: 0; }
@@ -22,6 +22,7 @@
     .bar .b.on { background: #d97757; border-color: #fff; }
     .movehint { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 15px; color: #fff; display: none; }
     .movehint span { background: rgba(217,119,87,.92); padding: 6px 14px; border-radius: 12px; }
+    .bar .b[hidden] { display: none; }
     .bar .b:focus { border-color: var(--focus); background: var(--surface-2); }
     .bar input.b::placeholder { color: var(--text); opacity: 1; }
     .toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: #26292e; color: #fff; padding: 8px 16px; border-radius: 12px; font-size: 15px; display: none; }
@@ -51,11 +52,15 @@
         <button class="b" id="b-send">Senden</button>
         <button class="b" id="b-zoom">Zoom</button>
         <button class="b" id="b-move">Bewegen</button>
-        <button class="b" id="b-new">Neu</button>
+        <button class="b" id="b-more">Mehr</button>
+        <button class="b" id="b-fup" hidden>Schrift +</button>
+        <button class="b" id="b-fdn" hidden>Schrift −</button>
+        <button class="b" id="b-new" hidden>Neuer Chat</button>
+        <button class="b" id="b-less" hidden>Zurück</button>
       </div>
     </section>
   </main>
-  <script src="config.js?v=1796690000"></script>
-  <script src="mirror.js?v=1796690000"></script>
+  <script src="config.js?v=1796700000"></script>
+  <script src="mirror.js?v=1796700000"></script>
 </body>
 </html>

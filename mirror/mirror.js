@@ -96,7 +96,18 @@
   }
 
   // ---------- Bedienung ----------
-  var bar = ['b-say', 'b-send', 'b-zoom', 'b-move', 'b-new'];
+  var PAGES = [['b-say', 'b-send', 'b-zoom', 'b-move', 'b-more'], ['b-fup', 'b-fdn', 'b-new', 'b-less']];
+  var bar = PAGES[0];
+  function setPage(n, focusId) {
+    bar = PAGES[n];
+    PAGES.forEach(function (p, i) { p.forEach(function (id) { $(id).hidden = i !== n; }); });
+    $(focusId || bar[0]).focus();
+  }
+  $('b-more').addEventListener('click', function () { setPage(1); });
+  $('b-less').addEventListener('click', function () { setPage(0, 'b-more'); });
+  // Schriftgröße: vergrößert die Darstellung in der Claude-App am Mac (wie Cmd und +)
+  $('b-fup').addEventListener('click', function () { cmd('focus', 'font_up'); toast('Schrift größer'); });
+  $('b-fdn').addEventListener('click', function () { cmd('focus', 'font_down'); toast('Schrift kleiner'); });
   function setMove(on) {
     st.move = on; $('b-move').classList.toggle('on', on);
     $('b-move').textContent = on ? 'Fertig' : 'Bewegen';
@@ -111,7 +122,7 @@
     if (e.key === 'Enter' && this.value.trim()) { e.preventDefault(); this.dispatchEvent(new Event('change')); }
   });
   $('b-send').addEventListener('click', function () { cmd('send'); toast('Gesendet'); });
-  $('b-new').addEventListener('click', function () { cmd('new_chat'); toast('Neuer Chat'); });
+  $('b-new').addEventListener('click', function () { cmd('new_chat'); toast('Neuer Chat'); setPage(0); });
   $('b-zoom').addEventListener('click', function () { st.zoom = (st.zoom + 1) % ZOOMS.length; st.px = 0; st.py = 0; layout(); toast('Ansicht: ' + ZOOMS[st.zoom].name); });
 
   document.addEventListener('keydown', function (e) {
@@ -175,6 +186,7 @@
 
   function back() {
     if (st.screen === 'view' && st.move) { setMove(false); return; }
+    if (st.screen === 'view' && bar === PAGES[1]) { setPage(0, 'b-more'); return; }
     if (st.screen === 'view') { show('pair'); loadPair(); }
     else location.href = '../index.html?v=' + Date.now();
   }
