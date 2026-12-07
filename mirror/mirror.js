@@ -1,0 +1,134 @@
+// Claude-Spiegel: zeigt das Claude-Fenster des Macs und schickt Befehle zurück.
+// Steuerkreuz: Hoch/Runter = am Mac scrollen, Links/Rechts = Knopf wählen, Pinch = auslösen, Zurück = Startmenü.
+(function () {
+  var CFG = window.UNTYP_CFG;
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = 'untyp_yt_session';
+  var ZOOMS = [{ name: 'Chat', crop: 0.62, cx: 0.58 }, { name: 'Groß', crop: 0.46, cx: 0.58 }, { name: 'Ganz', crop: 1, cx: 0.5 }];
+  var st = { screen: 'pair', since: null, zoom: 0, w: 0, h: 0, timer: null, busy: false };
+
+  function session() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function api(fn, body) {
+    return fetch(CFG.base + '/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
+  }
+  function show(name) {
+    st.screen = name;
+    $('s-pair').classList.toggle('active', name === 'pair');
+    $('s-view').classList.toggle('active', name === 'view');
+    $('root').classList.toggle('full', name === 'view');
+  }
+  function toast(t) {
+    var el = $('toast'); el.textContent = t; el.style.display = 'block';
+    clearTimeout(toast.t); toast.t = setTimeout(function () { el.style.display = 'none'; }, 1500);
+  }
+  function cmd(type, payload) {
+    return api('mirror-cmd', { session_key: session(), type: type, payload: payload || null })
+      .then(function (d) { if (!d.ok) toast('Nicht gesendet'); }).catch(function () { toast('Keine Verbindung'); });
+  }
+
+  // ---------- Kopplung ----------
+  function loadPair() {
+    if (!session()) {
+      $('pair-list').innerHTML = '<div class="empty">Bitte zuerst die YouTube-App öffnen und einmal anmelden – der Spiegel nutzt dieselbe Anmeldung.</div>';
+      return;
+    }
+    api('mirror-pair-list', { session_key: session() }).then(function (d) {
+      if (d._status === 401) { $('pair-list').innerHTML = '<div class="empty">Anmeldung abgelaufen – YouTube-App öffnen und neu anmelden.</div>'; return; }
+      var box = $('pair-list'), prev = document.activeElement && document.activeElement.dataset.k;
+      box.innerHTML = '';
+      (d.devices || []).forEach(function (g) { add(box, 'dev', g, '▶', '#3ddc84', g.name, 'Bild ansehen'); });
+      (d.pending || []).forEach(function (g) { add(box, 'pen', g, g.pair_code, '#d97757', g.name + ' verbinden', 'Code ' + g.pair_code + ' – Pinch zum Bestätigen'); });
+      if (!box.children.length) box.innerHTML = '<div class="empty">Noch kein Mac gefunden.<br><br>Am Mac „Brillen-Spiegel starten“ doppelklicken – dann erscheint er hier.</div>';
+      var again = prev && box.querySelector('[data-k="' + prev + '"]');
+      (again || box.querySelector('[data-f]') || document.body).focus();
+    }).catch(function () { $('pair-list').innerHTML = '<div class="empty">Keine Verbindung.</div>'; });
+  }
+  function add(box, kind, g, icon, color, title, sub) {
+    var b = document.createElement('button');
+    b.className = 'item'; b.setAttribute('data-f', ''); b.dataset.k = kind + g.device_id;
+    b.innerHTML = '<span class="icon" style="background:' + color + ';font-size:' + (icon.length > 2 ? 15 : 22) + 'px">' + icon + '</span>' +
+      '<span class="txt"><span class="t" style="display:block">' + esc(title) + '</span><span class="s" style="display:block">' + esc(sub) + '</span></span>';
+    b.addEventListener('click', function () {
+      if (kind === 'dev') return openView();
+      api('mirror-pair-approve', { session_key: session(), device_id: g.device_id }).then(function () { openView(); });
+    });
+    box.appendChild(b);
+  }
+  function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---------- Bild ----------
+  function openView() {
+    show('view'); st.since = null;
+    $('b-say').focus();
+    tick();
+  }
+  function layout() {
+    var img = $('frame'); if (!st.w) return;
+    var crop = ZOOMS[st.zoom].crop;
+    var scale = 600 / (st.w * crop);
+    img.style.width = st.w + 'px'; img.style.height = st.h + 'px';
+    var z = ZOOMS[st.zoom], x0 = Math.max(0, Math.min(st.w * (1 - crop), st.w * (z.cx - crop / 2)));
+    var left = -x0 * scale;
+    img.style.transform = 'translateX(' + left + 'px) scale(' + scale + ')';
+  }
+  function tick() {
+    clearTimeout(st.timer);
+    if (st.screen !== 'view') return;
+    api('mirror-view', { session_key: session(), since: st.since }).then(function (d) {
+      $('dot').classList.toggle('on', !!d.online);
+      if (d.none) { $('v-msg').textContent = 'Kein Mac verbunden.'; $('v-msg').style.display = 'grid'; }
+      else if (d.jpeg_b64) {
+        st.since = d.updated_at; st.w = d.w; st.h = d.h;
+        $('frame').src = 'data:image/jpeg;base64,' + d.jpeg_b64;
+        $('v-msg').style.display = 'none'; layout();
+      } else if (!d.online && !st.w) { $('v-msg').textContent = 'Mac ist offline – Programm am Mac starten.'; }
+    }).catch(function () {}).then(function () { st.timer = setTimeout(tick, 900); });
+  }
+
+  // ---------- Bedienung ----------
+  var bar = ['b-say', 'b-send', 'b-zoom', 'b-new'];
+  $('b-say').addEventListener('change', function () {
+    var t = this.value.trim(); this.value = '';
+    if (t) { cmd('type_text', t); toast('Eingefügt – „Senden“ zum Abschicken'); $('b-send').focus(); }
+  });
+  $('b-say').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && this.value.trim()) { e.preventDefault(); this.dispatchEvent(new Event('change')); }
+  });
+  $('b-send').addEventListener('click', function () { cmd('send'); toast('Gesendet'); });
+  $('b-new').addEventListener('click', function () { cmd('new_chat'); toast('Neuer Chat'); });
+  $('b-zoom').addEventListener('click', function () { st.zoom = (st.zoom + 1) % ZOOMS.length; layout(); toast('Ansicht: ' + ZOOMS[st.zoom].name); });
+
+  document.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || (k === 'Backspace' && document.activeElement.tagName !== 'INPUT')) {
+      e.preventDefault(); back(); return;
+    }
+    if (st.screen === 'view') {
+      var i = bar.indexOf(document.activeElement && document.activeElement.id);
+      if (k === 'ArrowUp') { e.preventDefault(); cmd('scroll_up'); }
+      else if (k === 'ArrowDown') { e.preventDefault(); cmd('scroll_down'); }
+      else if (k === 'ArrowLeft' || k === 'ArrowRight') {
+        e.preventDefault();
+        var n = i < 0 ? 0 : Math.max(0, Math.min(bar.length - 1, i + (k === 'ArrowRight' ? 1 : -1)));
+        $(bar[n]).focus();
+      }
+    } else {
+      var list = Array.prototype.slice.call(document.querySelectorAll('#pair-list [data-f]'));
+      if (!list.length) return;
+      var j = list.indexOf(document.activeElement);
+      if (k === 'ArrowDown' || k === 'ArrowRight') { e.preventDefault(); list[Math.min(list.length - 1, j + 1)].focus(); }
+      else if (k === 'ArrowUp' || k === 'ArrowLeft') { e.preventDefault(); list[Math.max(0, j - 1)].focus(); }
+    }
+  }, true);
+
+  function back() {
+    if (st.screen === 'view') { show('pair'); loadPair(); }
+    else location.href = '../index.html?v=' + Date.now();
+  }
+  history.pushState({ m: 1 }, '');
+  window.addEventListener('popstate', function () { history.pushState({ m: 1 }, ''); back(); });
+
+  show('pair'); loadPair();
+  setInterval(function () { if (st.screen === 'pair') loadPair(); }, 4000);
+})();

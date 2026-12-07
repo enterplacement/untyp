@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <meta name="theme-color" content="#000000">
+  <title>Claude-Spiegel</title>
+  <link rel="stylesheet" href="../shared/glass.css?v=1796660000">
+  <style>
+    #s-view { padding: 0; }
+    .app-root.full { padding: 0; }
+    .stage { position: relative; width: 600px; height: 504px; overflow: hidden; background: #000; flex: none; }
+    .stage img { position: absolute; left: 0; bottom: 0; transform-origin: 0 100%; image-rendering: auto; }
+    .stage .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); font-size: 18px; text-align: center; padding: 40px; }
+    .dot { position: absolute; top: 10px; right: 12px; width: 12px; height: 12px; border-radius: 50%; background: #555; }
+    .dot.on { background: #3ddc84; }
+    .bar { display: flex; gap: 8px; padding: 8px; height: 96px; flex: none; background: #000; }
+    .bar .b { flex: 1; width: auto; min-width: 0; border-radius: 16px; border: 3px solid transparent; background: var(--surface);
+      color: var(--text); font: inherit; font-size: 17px; font-weight: 700; text-align: center; outline: none; padding: 0 6px; }
+    .bar .b:focus { border-color: var(--focus); background: var(--surface-2); }
+    .bar input.b::placeholder { color: var(--text); opacity: 1; }
+    .toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: #26292e; color: #fff; padding: 8px 16px; border-radius: 12px; font-size: 15px; display: none; }
+    .code { font-size: 44px; font-weight: 800; letter-spacing: .15em; }
+  </style>
+</head>
+<body>
+  <main class="app-root" id="root">
+    <section class="screen active" id="s-pair">
+      <header class="head">
+        <div class="badge" style="background:#d97757">C</div>
+        <div><p class="eyebrow">Claude-Spiegel</p><h1>Mac verbinden</h1></div>
+      </header>
+      <nav class="list" id="pair-list"></nav>
+      <p class="hint" id="pair-hint">Am Mac „Brillen-Spiegel starten“ öffnen</p>
+    </section>
+    <section class="screen" id="s-view">
+      <div class="stage" id="stage">
+        <img id="frame" alt="">
+        <div class="msg" id="v-msg">Warte auf Bild vom Mac …</div>
+        <div class="dot" id="dot"></div>
+        <div class="toast" id="toast"></div>
+      </div>
+      <div class="bar" id="bar">
+        <input class="b" id="b-say" type="text" placeholder="🎤 Sprechen" autocomplete="off">
+        <button class="b" id="b-send">Senden</button>
+        <button class="b" id="b-zoom">Zoom</button>
+        <button class="b" id="b-new">Neu</button>
+      </div>
+    </section>
+  </main>
+  <script src="config.js?v=1796660000"></script>
+  <script src="mirror.js?v=1796660000"></script>
+</body>
+</html>
