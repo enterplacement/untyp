@@ -6,7 +6,7 @@
   var KEY = 'untyp_yt_session';
   var ZOOMS = [{ name: 'Chat', crop: 0.62, cx: 0.58 }, { name: 'Groß', crop: 0.46, cx: 0.58 }, { name: 'Sehr groß', crop: 0.32, cx: 0.58 }, { name: 'Ganz', crop: 1, cx: 0.5 }];
   var DRAG = !!window.MIRROR_DRAG, STAGE_H = 504;
-  var st = { screen: 'pair', since: null, zoom: 0, w: 0, h: 0, timer: null, busy: false, px: 0, py: 0, scale: 1 };
+  var st = { screen: 'pair', since: null, zoom: 0, w: 0, h: 0, timer: null, busy: false, px: 0, py: 0, scale: 1, move: false };
 
   function session() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function api(fn, body) {
@@ -92,7 +92,13 @@
   }
 
   // ---------- Bedienung ----------
-  var bar = ['b-say', 'b-send', 'b-zoom', 'b-new'];
+  var bar = ['b-say', 'b-send', 'b-zoom', 'b-move', 'b-new'];
+  function setMove(on) {
+    st.move = on; $('b-move').classList.toggle('on', on);
+    $('b-move').textContent = on ? 'Fertig' : 'Bewegen';
+    $('movehint').style.display = on ? 'block' : 'none';
+  }
+  $('b-move').addEventListener('click', function () { setMove(!st.move); });
   $('b-say').addEventListener('change', function () {
     var t = this.value.trim(); this.value = '';
     if (t) { cmd('type_text', t); toast('Eingefügt – „Senden“ zum Abschicken'); $('b-send').focus(); }
@@ -108,6 +114,14 @@
     var k = e.key;
     if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || (k === 'Backspace' && document.activeElement.tagName !== 'INPUT')) {
       e.preventDefault(); back(); return;
+    }
+    if (st.screen === 'view' && st.move && k.indexOf('Arrow') === 0) {
+      // Bewegen-Modus: Wischen verschiebt das Bild um ein Stück
+      e.preventDefault();
+      var step = 150 / st.scale;
+      if (k === 'ArrowLeft') st.px -= step; else if (k === 'ArrowRight') st.px += step;
+      else if (k === 'ArrowUp') st.py += step; else st.py -= step;
+      layout(); return;
     }
     if (st.screen === 'view') {
       var i = bar.indexOf(document.activeElement && document.activeElement.id);
@@ -156,6 +170,7 @@
   }
 
   function back() {
+    if (st.screen === 'view' && st.move) { setMove(false); return; }
     if (st.screen === 'view') { show('pair'); loadPair(); }
     else location.href = '../index.html?v=' + Date.now();
   }

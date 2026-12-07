@@ -7,7 +7,7 @@
   <meta name="mrbd-web-app-capable" content="yes">
   <meta name="theme-color" content="#000000">
   <title>Claude-Spiegel Zoom</title>
-  <link rel="stylesheet" href="../shared/glass.css?v=1796670000">
+  <link rel="stylesheet" href="../shared/glass.css?v=1796680000">
   <style>
     body { touch-action: none; }
     #s-view { padding: 0; }
@@ -17,9 +17,12 @@
     .stage .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); font-size: 18px; text-align: center; padding: 40px; }
     .dot { position: absolute; top: 10px; right: 12px; width: 12px; height: 12px; border-radius: 50%; background: #555; }
     .dot.on { background: #3ddc84; }
-    .bar { display: flex; gap: 8px; padding: 8px; height: 96px; flex: none; background: #000; }
+    .bar { display: flex; gap: 6px; padding: 8px 6px; height: 96px; flex: none; background: #000; }
     .bar .b { flex: 1; width: auto; min-width: 0; border-radius: 16px; border: 3px solid transparent; background: var(--surface);
-      color: var(--text); font: inherit; font-size: 17px; font-weight: 700; text-align: center; outline: none; padding: 0 6px; }
+      color: var(--text); font: inherit; font-size: 15px; font-weight: 700; text-align: center; outline: none; padding: 0 2px; }
+    .bar .b.on { background: #d97757; border-color: #fff; }
+    .movehint { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 15px; color: #fff; display: none; }
+    .movehint span { background: rgba(217,119,87,.92); padding: 6px 14px; border-radius: 12px; }
     .bar .b:focus { border-color: var(--focus); background: var(--surface-2); }
     .bar input.b::placeholder { color: var(--text); opacity: 1; }
     .toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: #26292e; color: #fff; padding: 8px 16px; border-radius: 12px; font-size: 15px; display: none; }
@@ -42,17 +45,19 @@
         <div class="msg" id="v-msg">Warte auf Bild vom Mac …</div>
         <div class="dot" id="dot"></div>
         <div class="toast" id="toast"></div>
+        <div class="movehint" id="movehint"><span>Wischen = Bild bewegen · Pinch = fertig</span></div>
       </div>
       <div class="bar" id="bar">
         <input class="b" id="b-say" type="text" placeholder="🎤 Sprechen" autocomplete="off">
         <button class="b" id="b-send">Senden</button>
         <button class="b" id="b-zoom">Zoom</button>
+        <button class="b" id="b-move">Bewegen</button>
         <button class="b" id="b-new">Neu</button>
       </div>
     </section>
   </main>
   <script>window.MIRROR_DRAG = true;</script>
-  <script src="config.js?v=1796670000"></script>
-  <script src="mirror.js?v=1796670000"></script>
+  <script src="config.js?v=1796680000"></script>
+  <script src="mirror.js?v=1796680000"></script>
 </body>
 </html>
