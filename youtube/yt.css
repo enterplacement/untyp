@@ -53,3 +53,6 @@
 .login-url { font-size: 26px; font-weight: 700; }
 .login-code { font-size: 46px; font-weight: 800; letter-spacing: 4px; padding: 8px 20px; border-radius: 14px; background: #272727; margin: 6px 0; }
 .login-hint { font-size: 14px; color: #aaa; min-height: 20px; }
+
+.card.more .morebox { height: 96px; border-radius: 14px; border: 3px solid transparent; background: #1c1e21; display: grid; place-items: center; font-size: 20px; font-weight: 700; margin-bottom: 16px; }
+.card.more:focus .morebox { border-color: #fff; background: #26292e; }

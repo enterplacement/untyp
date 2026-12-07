@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var screens = { login: $('s-login'), feed: $('s-feed'), player: $('s-player') };
   var playerBox = document.querySelector('.player-box');
-  var state = { screen: null, tab: 'abos', items: [], list: [], index: 0, lastCard: null, player: null, ready: false, playing: false, cache: {} };
+  var state = { screen: null, tab: 'home', items: [], list: [], index: 0, lastCard: null, player: null, ready: false, playing: false, cache: {} };
 
   function show(name, focusEl) {
     Object.keys(screens).forEach(function (k) { screens[k].classList.toggle('active', k === name); });
@@ -41,7 +41,7 @@
         if (Date.now() > until) { $('l-status').textContent = 'Code abgelaufen – neuen Code holen.'; return; }
         pollTimer = setTimeout(function () {
           api('yt-auth-poll', { device_code: d.device_code }).then(function (p) {
-            if (p.status === 'ok') { setSession(p.session_key); openFeed('abos'); }
+            if (p.status === 'ok') { setSession(p.session_key); openFeed('home'); }
             else if (p.status === 'pending') poll();
             else if (p.status === 'slow_down') { wait += 5000; poll(); }
             else $('l-status').textContent = 'Anmeldung fehlgeschlagen – neuen Code holen.';
@@ -76,18 +76,25 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
     show('feed', document.querySelector('[data-tab="' + tab + '"]'));
     var box = $('feed');
-    var src = tab === 'trends' ? 'trends' : 'abos';
+    // Start und Shorts kommen aus dem gemischten Start-Feed, Abos und Trends aus ihren eigenen Listen
+    var src = tab === 'trends' ? 'trends' : (tab === 'abos' ? 'abos' : 'home');
     if (state.cache[src]) { render(state.cache[src]); return; }
+    load(tab, src);
+  }
+  function load(tab, src) {
+    var box = $('feed');
     box.innerHTML = '<div class="empty">Lade Videos …</div>';
     api('yt-feed', { session_key: session(), tab: src }).then(function (d) {
       if (d._status === 401 || d.error === 'no_session') { setSession(null); startLogin(); return; }
+      // älterer Server kennt den Start-Feed noch nicht -> auf die Abos ausweichen
+      if (src === 'home' && !d.items && d._status === 400) { return load(tab, 'abos'); }
       if (!d.items) { box.innerHTML = '<div class="empty">Videos konnten nicht geladen werden.</div>'; return; }
-      state.cache[src] = d.items; if (state.tab === tab) render(d.items);
+      state.cache[src === 'abos' && tab !== 'abos' ? 'home' : src] = d.items; if (state.tab === tab) render(d.items);
     }).catch(function () { box.innerHTML = '<div class="empty">Keine Verbindung.</div>'; });
   }
   function render(all) {
     var tab = state.tab;
-    var items = all.filter(function (v) { return tab === 'shorts' ? v.isShort : (tab === 'abos' ? !v.isShort : true); });
+    var items = all.filter(function (v) { return tab === 'shorts' ? v.isShort : (tab === 'trends' ? true : !v.isShort); });
     state.list = items;
     var box = $('feed'); box.innerHTML = '';
     if (!items.length) { box.innerHTML = '<div class="empty">Hier ist gerade nichts.</div>'; return; }
@@ -100,13 +107,20 @@
       b.addEventListener('click', function () { state.lastCard = b; play(i); });
       box.appendChild(b);
     });
+    if (tab === 'home' || tab === 'shorts') {     // am Ende: neue Mischung holen
+      var m = document.createElement('button');
+      m.className = 'card more'; m.setAttribute('data-f', '');
+      m.innerHTML = '<div class="morebox">🔀 Andere Videos zeigen</div>';
+      m.addEventListener('click', function () { delete state.cache.home; openFeed(state.tab); });
+      box.appendChild(m);
+    }
     box.scrollTop = 0;
     if (state.screen === 'feed') focusCard(0);
   }
 
   // ---------- Steuerung im Feed ----------
-  // Hoch/Runter: durch die Videos. Links/Rechts: direkt Abos / Shorts / Trends wechseln.
-  var TABS = ['abos', 'shorts', 'trends'];
+  // Hoch/Runter: durch die Videos. Links/Rechts: direkt Start / Abos / Shorts / Trends wechseln.
+  var TABS = ['home', 'abos', 'shorts', 'trends'];
   function cards() { return Array.prototype.slice.call($('feed').querySelectorAll('.card')); }
   function focusCard(n) {
     var c = cards(); if (!c.length) return;
@@ -190,5 +204,5 @@
   history.replaceState({ s: 'feed' }, '');
 
   // ---------- Start ----------
-  if (session()) openFeed('abos'); else startLogin();
+  if (session()) openFeed('home'); else startLogin();
 })();
