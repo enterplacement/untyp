@@ -4,8 +4,9 @@
   var CFG = window.UNTYP_CFG;
   var $ = function (id) { return document.getElementById(id); };
   var KEY = 'untyp_yt_session';
-  var ZOOMS = [{ name: 'Chat', crop: 0.62, cx: 0.58 }, { name: 'Groß', crop: 0.46, cx: 0.58 }, { name: 'Ganz', crop: 1, cx: 0.5 }];
-  var st = { screen: 'pair', since: null, zoom: 0, w: 0, h: 0, timer: null, busy: false };
+  var ZOOMS = [{ name: 'Chat', crop: 0.62, cx: 0.58 }, { name: 'Groß', crop: 0.46, cx: 0.58 }, { name: 'Sehr groß', crop: 0.32, cx: 0.58 }, { name: 'Ganz', crop: 1, cx: 0.5 }];
+  var DRAG = !!window.MIRROR_DRAG, STAGE_H = 504;
+  var st = { screen: 'pair', since: null, zoom: 0, w: 0, h: 0, timer: null, busy: false, px: 0, py: 0, scale: 1 };
 
   function session() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function api(fn, body) {
@@ -65,12 +66,16 @@
   }
   function layout() {
     var img = $('frame'); if (!st.w) return;
-    var crop = ZOOMS[st.zoom].crop;
-    var scale = 600 / (st.w * crop);
+    var z = ZOOMS[st.zoom], crop = z.crop;
+    var scale = st.scale = 600 / (st.w * crop);
     img.style.width = st.w + 'px'; img.style.height = st.h + 'px';
-    var z = ZOOMS[st.zoom], x0 = Math.max(0, Math.min(st.w * (1 - crop), st.w * (z.cx - crop / 2)));
-    var left = -x0 * scale;
-    img.style.transform = 'translateX(' + left + 'px) scale(' + scale + ')';
+    // px/py = Verschiebung in Bild-Pixeln (per Pinch-und-Ziehen), auf den Bildrand begrenzt
+    var maxX = st.w * (1 - crop), base = st.w * (z.cx - crop / 2);
+    var x0 = Math.max(0, Math.min(maxX, base + st.px));
+    st.px = x0 - base;
+    var maxY = Math.max(0, st.h - STAGE_H / scale);
+    st.py = Math.max(0, Math.min(maxY, st.py));
+    img.style.transform = 'translate(' + (-x0 * scale) + 'px,' + (st.py * scale) + 'px) scale(' + scale + ')';
   }
   function tick() {
     clearTimeout(st.timer);
@@ -97,7 +102,7 @@
   });
   $('b-send').addEventListener('click', function () { cmd('send'); toast('Gesendet'); });
   $('b-new').addEventListener('click', function () { cmd('new_chat'); toast('Neuer Chat'); });
-  $('b-zoom').addEventListener('click', function () { st.zoom = (st.zoom + 1) % ZOOMS.length; layout(); toast('Ansicht: ' + ZOOMS[st.zoom].name); });
+  $('b-zoom').addEventListener('click', function () { st.zoom = (st.zoom + 1) % ZOOMS.length; st.px = 0; st.py = 0; layout(); toast('Ansicht: ' + ZOOMS[st.zoom].name); });
 
   document.addEventListener('keydown', function (e) {
     var k = e.key;
@@ -121,6 +126,34 @@
       else if (k === 'ArrowUp' || k === 'ArrowLeft') { e.preventDefault(); list[Math.max(0, j - 1)].focus(); }
     }
   }, true);
+
+  // ---------- Pinch halten + Hand bewegen = Bild verschieben (nur in der Zoom-Variante) ----------
+  if (DRAG) {
+    var drag = null;
+    document.addEventListener('dragstart', function (e) { e.preventDefault(); }, true);
+    document.addEventListener('pointerdown', function (e) {
+      if (st.screen !== 'view') return;
+      drag = { x: e.clientX, y: e.clientY, px: st.px, py: st.py, moved: false };
+    }, true);
+    document.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 12) return;
+      drag.moved = true;
+      st.px = drag.px - dx / st.scale; st.py = drag.py + dy / st.scale;
+      layout();
+    }, true);
+    var end = function (e) {
+      if (drag && drag.moved) {  // nach dem Ziehen keinen Klick auf einen Knopf auslösen
+        var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); document.removeEventListener('click', stop, true); };
+        document.addEventListener('click', stop, true);
+        setTimeout(function () { document.removeEventListener('click', stop, true); }, 300);
+      }
+      drag = null;
+    };
+    document.addEventListener('pointerup', end, true);
+    document.addEventListener('pointercancel', end, true);
+  }
 
   function back() {
     if (st.screen === 'view') { show('pair'); loadPair(); }
