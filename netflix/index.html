@@ -7,7 +7,7 @@
   <meta name="mrbd-web-app-capable" content="yes">
   <meta name="theme-color" content="#000000">
   <title>Streaming</title>
-  <link rel="stylesheet" href="../shared/glass.css?v=1796780000">
+  <link rel="stylesheet" href="../shared/glass.css?v=1796790000">
   <style>
     .big { font-size: 30px; font-weight: 800; line-height: 1.2; margin: 14px 4px 10px; }
     .big.ok { color: #3ddc84; } .big.no { color: #ff6b6b; }
@@ -68,7 +68,17 @@
         (ok ? svc[0] : $('back')).focus();
       });
       [].slice.call(document.querySelectorAll('.svc')).forEach(function (b) {
-        b.addEventListener('click', function () { location.href = b.getAttribute('data-u'); });
+        b.addEventListener('click', function () {
+          var left = false, mark = function () { left = true; };
+          window.addEventListener('pagehide', mark, { once: true });
+          location.href = b.getAttribute('data-u');
+          // Andere Brillen-Projekte berichten, dass die Brille fremde Seiten aus einer App heraus nicht öffnet.
+          setTimeout(function () {
+            if (left || document.hidden) return;
+            $('big').className = 'big no'; $('big').textContent = 'Seite öffnet sich nicht';
+            $('why').textContent = 'Die Brille lässt aus einer App heraus keine fremden Seiten zu. Einziger Weg: die Adresse des Dienstes in der Meta-AI-App am Handy direkt als eigene Web-App eintragen.';
+          }, 3000);
+        });
       });
       function back() { location.href = '../index.html?v=' + Date.now(); }
       $('back').addEventListener('click', back);
