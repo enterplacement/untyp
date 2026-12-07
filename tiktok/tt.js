@@ -32,13 +32,15 @@
   // ---------- Videoliste ----------
   // Der Mac liest die echte „Für dich“-Seite aus Chrome, sobald die Brille danach fragt.
   function askMac() {
-    st.lastAsk = Date.now();
+    st.lastAsk = Date.now(); st.asks = (st.asks || 0) + 1;
     api('mirror-cmd', { session_key: session(), type: 'focus', payload: 'tt_refresh' }).catch(function () {});
-    setTimeout(function () { loadFeed(); }, 16000);
-    setTimeout(function () { loadFeed(); }, 32000);
+    setTimeout(function () { loadFeed(); }, 14000);
+    setTimeout(function () { loadFeed(); }, 28000);
+    setTimeout(function () { loadFeed(); }, 40000);
   }
   function loadFeed(first) {
-    if (st.loading) return; st.loading = true;
+    if (st.loading || (!first && Date.now() - (st.lastFeed || 0) < 2500)) return;
+    st.loading = true; st.lastFeed = Date.now();
     api('tt-feed', { session_key: session() }).then(function (d) {
       st.loading = false;
       if (d._status === 401 || d.error === 'no_session') { st.dead = true; msg('Bitte zuerst die YouTube-App öffnen und einmal anmelden – TikTok nutzt dieselbe Anmeldung.'); return; }
@@ -55,6 +57,7 @@
     if (first && !unseen.length && fresh.length) { seen = []; unseen = fresh; }      // alles gesehen -> von vorn
     var real = unseen.filter(function (v) { return v.src === 'real'; });
     var rest = unseen.filter(function (v) { return v.src !== 'real'; });
+    if (real.length) st.asks = 0;
     // neue „Für dich“-Videos kommen direkt hinter das laufende Video, Trends ans Ende
     var at = st.pos + 1;
     while (at < st.items.length && st.items[at].src === 'real') at++;
@@ -66,6 +69,19 @@
   function realAhead() {
     var n = 0; for (var i = st.pos + 1; i < st.items.length; i++) if (st.items[i].src === 'real') n++;
     return n;
+  }
+  // Endlos: Solange die App offen ist, hält der Mac einen Vorrat von rund 30 „Für dich“-Videos bereit.
+  var REFILL_BELOW = 30, ASK_GAP = 30000;
+  function refill() {      // nach 6 Anfragen ohne neue Videos (Mac aus) erst wieder beim nächsten Wischen fragen
+    if (!st.dead && !document.hidden && (st.asks || 0) < 6 && realAhead() < REFILL_BELOW && Date.now() - st.lastAsk > ASK_GAP) askMac();
+  }
+  setInterval(refill, 5000);
+  // Ist wirklich nichts Neues da (Mac aus), laufen schon gesehene Videos gemischt weiter – nie ein Ende.
+  function recycle() {
+    if (!st.waiting || !st.items.length) return;
+    var old = st.items.slice(0, st.pos + 1).map(function (v) { return { id: v.id, src: v.src, author: v.author, again: true }; });
+    for (var i = old.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = old[i]; old[i] = old[j]; old[j] = t; }
+    st.items = st.items.concat(old); st.waiting = false; go(st.pos + 1);
   }
 
   // ---------- Player ----------
@@ -90,13 +106,15 @@
     if (n < 0) { toast('Das ist das erste Video'); return; }
     if (n >= st.items.length) {
       toast('Lade neue Videos …'); st.waiting = true;
-      if (Date.now() - st.lastAsk > 30000) askMac(); else loadFeed();
+      if (Date.now() - st.lastAsk > ASK_GAP) askMac(); else loadFeed();
+      clearTimeout(st.recycleT); st.recycleT = setTimeout(recycle, 30000);
       return;
     }
     if (st.cur) markSeen(st.cur.id);
     clearTimeout(st.watchdog); clearTimeout(st.preTimer);
     var v = st.items[n], old = st.cur;
     st.pos = n; st.paused = false; st.waiting = false;
+    if ((st.asks || 0) >= 6) st.asks = 5;
     if (st.pre && st.pre.id === String(v.id)) {           // vorbereiteter Player: sofort zeigen
       st.cur = st.pre; st.pre = null; st.cur.box.classList.remove('pre');
       if (st.cur.ready) start(st.cur);
@@ -108,7 +126,7 @@
     msg(st.cur.playing ? '' : 'Lädt …'); paint();
     var mine = st.cur;
     st.watchdog = setTimeout(function () { if (st.cur === mine && !mine.playing) failed(); }, 12000);
-    if (realAhead() < 6 && Date.now() - st.lastAsk > 90000) askMac();
+    refill();
   }
   function failed() {                // Video lässt sich nicht einbetten oder lädt nicht -> überspringen
     st.fails++;
@@ -145,7 +163,7 @@
   // ---------- Anzeige ----------
   function paint() {
     var v = st.items[st.pos];
-    $('cnt').textContent = v ? (st.pos + 1) + ' / ' + st.items.length : '';
+    $('cnt').textContent = '';
     var tag = $('tag');
     if (v) { tag.style.display = ''; tag.textContent = v.src === 'real' ? 'Für dich' : 'Trend'; tag.className = 'tag' + (v.src === 'real' ? '' : ' trend'); }
     else tag.style.display = 'none';
