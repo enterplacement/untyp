@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=600, height=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="mrbd-web-app-capable" content="yes">
   <meta name="theme-color" content="#000000">
-  <title>Netflix</title>
+  <title>Streaming</title>
   <link rel="stylesheet" href="../shared/glass.css?v=1796780000">
   <style>
     .big { font-size: 30px; font-weight: 800; line-height: 1.2; margin: 14px 4px 10px; }
@@ -15,20 +15,25 @@
     .row { display: flex; justify-content: space-between; align-items: center; background: var(--surface); border-radius: 14px; padding: 12px 16px; font-size: 18px; }
     .row b.ok { color: #3ddc84; } .row b.no { color: #ff6b6b; }
     .why { font-size: 16px; color: var(--text-2); padding: 10px 6px; line-height: 1.4; }
+    .item.svc { min-height: 64px; } .item.svc .icon { width: 44px; height: 44px; font-size: 15px; }
+    .rows.small .row { padding: 6px 16px; font-size: 15px; }
   </style>
 </head>
 <body>
   <main class="app-root">
     <section class="screen active">
       <header class="head">
-        <div class="badge" style="background:#e50914">N</div>
-        <div><p class="eyebrow">Netflix</p><h1>Geht es auf der Brille?</h1></div>
+        <div class="badge" style="background:#e50914">▶</div>
+        <div><p class="eyebrow">Netflix · Prime Video · Paramount+ · Disney+</p><h1>Geht es auf der Brille?</h1></div>
       </header>
       <div class="big" id="big">Prüfe …</div>
       <div class="rows" id="rows"></div>
       <p class="why" id="why"></p>
-      <nav class="list" style="flex:none">
-        <button class="item" id="go" data-f hidden><span class="icon" style="background:#e50914">▶</span><span class="txt"><span class="t" style="display:block">Netflix öffnen</span><span class="s" style="display:block">netflix.com – Anmeldung machst du selbst</span></span></button>
+      <nav class="list" id="nav">
+        <button class="item svc" data-u="https://www.netflix.com/" data-f hidden><span class="icon" style="background:#e50914">N</span><span class="txt"><span class="t" style="display:block">Netflix öffnen</span></span></button>
+        <button class="item svc" data-u="https://www.primevideo.com/" data-f hidden><span class="icon" style="background:#1a98ff">P</span><span class="txt"><span class="t" style="display:block">Prime Video öffnen</span></span></button>
+        <button class="item svc" data-u="https://www.paramountplus.com/" data-f hidden><span class="icon" style="background:#0064ff">P+</span><span class="txt"><span class="t" style="display:block">Paramount+ öffnen</span></span></button>
+        <button class="item svc" data-u="https://www.disneyplus.com/" data-f hidden><span class="icon" style="background:#113ccf">D+</span><span class="txt"><span class="t" style="display:block">Disney+ öffnen</span></span></button>
         <button class="item" id="back" data-f><span class="icon" style="background:#26292e">←</span><span class="txt"><span class="t" style="display:block">Zurück zum Menü</span></span></button>
       </nav>
     </section>
@@ -38,7 +43,7 @@
     // Diese Seite fragt die Brille nur, ob sie das kann. Sie umgeht nichts.
     (function () {
       var $ = function (id) { return document.getElementById(id); };
-      var SYSTEMS = [['Widevine (braucht Netflix)', 'com.widevine.alpha'], ['PlayReady', 'com.microsoft.playready'], ['FairPlay', 'com.apple.fps']];
+      var SYSTEMS = [['Widevine (brauchen alle vier Dienste)', 'com.widevine.alpha'], ['PlayReady', 'com.microsoft.playready'], ['FairPlay', 'com.apple.fps']];
       var CONF = [{ initDataTypes: ['cenc'], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }] }];
       function row(name, ok) {
         var d = document.createElement('div'); d.className = 'row';
@@ -55,12 +60,16 @@
         big.className = 'big ' + (ok ? 'ok' : 'no');
         big.textContent = ok ? 'Technisch möglich' : 'Geht hier nicht';
         $('why').textContent = ok
-          ? 'Die Brille kann geschützte Videos abspielen. Ob Netflix die Brille als Gerät zulässt, zeigt sich erst beim Öffnen.'
-          : 'Die Brille spielt keine kopiergeschützten Videos ab. Netflix, Prime Video und Disney+ laufen deshalb in keiner Web-App.';
-        $('go').hidden = !ok;
-        (ok ? $('go') : $('back')).focus();
+          ? 'Die Brille kann geschützte Videos abspielen. Ob ein Dienst die Brille als Gerät zulässt, zeigt sich erst beim Öffnen. Anmelden musst du dich selbst.'
+          : 'Die Brille spielt keine kopiergeschützten Videos ab. Netflix, Prime Video, Paramount+ und Disney+ laufen deshalb in keiner Web-App.';
+        var svc = [].slice.call(document.querySelectorAll('.svc'));
+        svc.forEach(function (b) { b.hidden = !ok; });
+        if (ok) $('rows').className = 'rows small';
+        (ok ? svc[0] : $('back')).focus();
       });
-      $('go').addEventListener('click', function () { location.href = 'https://www.netflix.com/'; });
+      [].slice.call(document.querySelectorAll('.svc')).forEach(function (b) {
+        b.addEventListener('click', function () { location.href = b.getAttribute('data-u'); });
+      });
       function back() { location.href = '../index.html?v=' + Date.now(); }
       $('back').addEventListener('click', back);
       $('back').focus();
@@ -71,7 +80,7 @@
           e.preventDefault();
           var list = [].slice.call(document.querySelectorAll('[data-f]')).filter(function (b) { return !b.hidden; });
           var i = list.indexOf(document.activeElement), n = (k === 'ArrowDown' || k === 'ArrowRight') ? i + 1 : i - 1;
-          list[Math.max(0, Math.min(list.length - 1, n))].focus();
+          var t = list[Math.max(0, Math.min(list.length - 1, n))]; t.focus(); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' });
         }
       }, true);
       history.pushState({ n: 1 }, ''); window.addEventListener('popstate', back);
