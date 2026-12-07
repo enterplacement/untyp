@@ -2,13 +2,14 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta name="viewport" content="width=600, height=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="mrbd-web-app-capable" content="yes">
   <meta name="description" content="untyp – Startmenü für eigene Apps auf der Meta Ray-Ban Display">
   <meta name="theme-color" content="#000000">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <title>untyp</title>
-  <link rel="stylesheet" href="shared/glass.css">
+  <link rel="stylesheet" href="shared/glass.css?v=1796651516">
 </head>
 <body>
   <main class="app-root">
@@ -21,7 +22,7 @@
       <p class="hint">Wischen zum Auswählen · Pinch zum Öffnen</p>
     </section>
   </main>
-  <script src="shared/nav.js"></script>
+  <script src="shared/nav.js?v=1796651516"></script>
   <script>
     // Neue App hinzufügen: einfach einen Eintrag ergänzen und den Ordner /name/ anlegen.
     var APPS = [
@@ -33,7 +34,7 @@
       b.className = 'item'; b.setAttribute('data-f', '');
       b.innerHTML = '<span class="icon" style="background:' + a.color + '">' + a.icon + '</span>' +
         '<span class="txt"><span class="t" style="display:block">' + a.name + '</span><span class="s" style="display:block">' + a.sub + '</span></span>';
-      b.addEventListener('click', function () { location.href = a.path; });
+      b.addEventListener('click', function () { location.href = a.path + '?v=' + Date.now(); });
       box.appendChild(b);
     });
     GlassNav.focusFirst();
