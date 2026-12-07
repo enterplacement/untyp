@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <meta name="theme-color" content="#000000">
+  <title>Fernseher</title>
+  <link rel="stylesheet" href="../shared/glass.css?v=1796900000">
+  <style>
+    .st { font-size: 15px; color: var(--text-3); margin-left: auto; text-align: right; max-width: 230px; line-height: 1.25; }
+    .st.ok { color: #3ddc84; } .st.bad { color: #ff6b6b; }
+    /* Steuerkreuz */
+    .pad { flex: 1; display: grid; place-items: center; position: relative; }
+    .ring { width: 330px; height: 330px; border-radius: 50%; background: var(--surface); position: relative; }
+    .ring b { position: absolute; font-size: 44px; color: var(--text-2); transition: color .1s, transform .1s; }
+    .ring .u { top: 18px; left: 50%; transform: translateX(-50%); }
+    .ring .d { bottom: 18px; left: 50%; transform: translateX(-50%); }
+    .ring .l { left: 26px; top: 50%; transform: translateY(-50%); }
+    .ring .r { right: 26px; top: 50%; transform: translateY(-50%); }
+    .ring .c { width: 130px; height: 130px; border-radius: 50%; background: var(--surface-2); left: 100px; top: 100px;
+               display: grid; place-items: center; font-size: 30px; font-weight: 800; }
+    .ring b.hit { color: var(--focus); }
+    .ring .c.hit { background: var(--focus); color: #000; }
+    /* Tasten */
+    .grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 8px 2px; align-content: start; }
+    .k { height: 104px; border-radius: 18px; border: 3px solid transparent; background: var(--surface); color: var(--text);
+         font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; outline: none; }
+    .k i { font-style: normal; font-size: 34px; line-height: 1; }
+    .k span { font-size: 13px; color: var(--text-3); }
+    .k:focus { border-color: var(--focus); background: var(--surface-2); }
+    .k.hit { background: var(--focus); }
+    /* Code */
+    .code { display: flex; gap: 10px; justify-content: center; margin: 40px 0 20px; }
+    .code div { width: 70px; height: 96px; border-radius: 14px; background: var(--surface); display: grid; place-items: center;
+                font-size: 48px; font-weight: 800; border: 3px solid transparent; }
+    .code div.on { border-color: var(--focus); }
+    .big { font-size: 22px; line-height: 1.35; color: var(--text-2); text-align: center; padding: 16px 10px; }
+  </style>
+</head>
+<body>
+  <main class="app-root">
+    <!-- 1) Steuerkreuz: Wischen = Pfeile am Fernseher, Pinch = OK -->
+    <section class="screen" id="sPad">
+      <header class="head"><div class="badge" style="background:#4285f4">TV</div>
+        <div><p class="eyebrow">Fernbedienung</p><h1 id="tvName">Fernseher</h1></div><p class="st" id="st1"></p></header>
+      <div class="pad"><div class="ring"><b class="u" id="bu">▲</b><b class="d" id="bd">▼</b><b class="l" id="bl">◀</b><b class="r" id="br">▶</b><b class="c" id="bc">OK</b></div></div>
+      <p class="hint">Wischen = Pfeile · Pinch = OK · Zurück = weitere Tasten</p>
+    </section>
+
+    <!-- 2) Tasten -->
+    <section class="screen" id="sKeys">
+      <header class="head"><div class="badge" style="background:#4285f4">TV</div>
+        <div><p class="eyebrow">Fernbedienung</p><h1>Tasten</h1></div><p class="st" id="st2"></p></header>
+      <div class="grid" id="grid"></div>
+      <p class="hint">Wischen zum Auswählen · Pinch drückt · Zurück = Steuerkreuz</p>
+    </section>
+
+    <!-- 3) Einrichten -->
+    <section class="screen" id="sSetup">
+      <header class="head"><div class="badge" style="background:#4285f4">TV</div>
+        <div><p class="eyebrow">Fernbedienung</p><h1>Einrichten</h1></div></header>
+      <p class="big" id="setupMsg">Verbinde …</p>
+      <nav class="list" id="setupList"></nav>
+    </section>
+
+    <!-- 4) Code vom Fernseher -->
+    <section class="screen" id="sCode">
+      <header class="head"><div class="badge" style="background:#4285f4">TV</div>
+        <div><p class="eyebrow">Fernbedienung</p><h1>Code vom Fernseher</h1></div></header>
+      <div class="code" id="code"></div>
+      <p class="big" id="codeMsg">Hoch/runter ändert · links/rechts wechselt · Pinch bestätigt</p>
+    </section>
+  </main>
+  <script src="config.js?v=1796900000"></script>
+  <script>
+  (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var KEY = localStorage.getItem('untyp_yt_session');
+    var screen = '', state = null, pollTimer = null, lastT = 0;
+
+    function show(id) {
+      screen = id;
+      ['sPad', 'sKeys', 'sSetup', 'sCode'].forEach(function (s) { $(s).className = 'screen' + (s === id ? ' active' : ''); });
+      if (id === 'sKeys') { var f = $('grid').querySelector('.k'); if (document.activeElement.parentNode !== $('grid')) f.focus(); }
+      if (id === 'sSetup') { var b = $('setupList').querySelector('button'); if (b) b.focus(); }
+    }
+    function send(cmd) {
+      if (!KEY) return;
+      fetch(TV_CONF.api + '/mirror-cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_key: KEY, type: 'focus', payload: 'tv ' + cmd }) }).catch(function () {});
+    }
+    function flash(el) { el.classList.add('hit'); setTimeout(function () { el.classList.remove('hit'); }, 180); }
+
+    // ---- Tasten ----
+    var KEYS = [['playpause', '⏯', 'Play/Pause'], ['volup', '🔊', 'Lauter'], ['voldown', '🔉', 'Leiser'], ['mute', '🔇', 'Stumm'],
+                ['back', '↩', 'Zurück'], ['home', '⌂', 'Home'], ['rew', '⏪', 'Zurück-spulen'], ['ff', '⏩', 'Vor-spulen'],
+                ['chup', 'P+', 'Kanal +'], ['chdown', 'P−', 'Kanal −'], ['power', '⏻', 'Aus/An'], ['_pad', '✥', 'Steuerkreuz'],
+                ['_setup', '⚙', 'Einrichten'], ['_exit', '✕', 'Menü']];
+    KEYS.forEach(function (k) {
+      var b = document.createElement('button'); b.className = 'k';
+      b.innerHTML = '<i></i><span></span>'; b.firstChild.textContent = k[1]; b.lastChild.textContent = k[2];
+      b.addEventListener('click', function () {
+        if (k[0] === '_pad') return show('sPad');
+        if (k[0] === '_exit') return leave();
+        if (k[0] === '_setup') { renderSetup(true); return show('sSetup'); }
+        flash(b); send(k[0]);
+      });
+      $('grid').appendChild(b);
+    });
+
+    // ---- Code-Eingabe (6 Zeichen, 0–9 und A–F) ----
+    var HEX = '0123456789ABCDEF', code = [0, 0, 0, 0, 0, 0], pos = 0;
+    function drawCode() {
+      $('code').innerHTML = '';
+      code.forEach(function (v, i) { var d = document.createElement('div'); d.textContent = HEX[v]; if (i === pos) d.className = 'on'; $('code').appendChild(d); });
+    }
+
+    // ---- Einrichten ----
+    function setupButton(label, sub, fn) {
+      var b = document.createElement('button'); b.className = 'item';
+      b.innerHTML = '<span class="txt"><span class="t" style="display:block"></span><span class="s" style="display:block"></span></span>';
+      b.querySelector('.t').textContent = label; b.querySelector('.s').textContent = sub || '';
+      b.addEventListener('click', fn); $('setupList').appendChild(b); return b;
+    }
+    function renderSetup(manual) {
+      var st = state || {};
+      $('setupMsg').textContent = manual && st.s === 'ready' ? 'Verbunden mit ' + (st.name || 'Fernseher') + '.' : (st.msg || 'Verbinde …');
+      $('setupList').innerHTML = '';
+      (st.found || []).forEach(function (f, i) {
+        if (st.s === 'found' || manual) setupButton(f.n, f.ip, function () { send('use ' + i); setStatus('Verbinde …'); fastPoll(); });
+      });
+      setupButton('Fernseher suchen', 'im WLAN', function () { send('scan'); $('setupMsg').textContent = 'Suche …'; fastPoll(); });
+      if (st.s === 'ready' || manual) setupButton('Zur Fernbedienung', '', function () { show('sPad'); });
+      setupButton('Zurück zum Menü', '', leave);
+      if (screen === 'sSetup') $('setupList').querySelector('button').focus();
+    }
+
+    // ---- Status vom Mac (ntfy, nur bei Änderungen) ----
+    function setStatus(text, cls) { ['st1', 'st2'].forEach(function (id) { $(id).textContent = text; $(id).className = 'st' + (cls ? ' ' + cls : ''); }); }
+    function apply(st) {
+      state = st;
+      if (st.name) $('tvName').textContent = st.name;
+      if (st.s === 'ready') setStatus('● verbunden', 'ok');
+      else if (st.s === 'error') setStatus(st.msg, 'bad');
+      else setStatus(st.msg || '');
+      if (st.s === 'code') {
+        if (screen !== 'sCode') { code = [0, 0, 0, 0, 0, 0]; pos = 0; drawCode(); show('sCode'); }
+        $('codeMsg').textContent = st.wrong ? 'Code falsch – bitte nochmal.' : 'Hoch/runter ändert · links/rechts wechselt · Pinch bestätigt';
+      } else if (st.s === 'none' || st.s === 'found' || st.s === 'scanning' || st.s === 'allow' || st.s === 'connecting' || (st.s === 'error' && !st.name)) {
+        renderSetup(false); if (screen !== 'sSetup') show('sSetup');
+      } else if (screen === 'sSetup' || screen === 'sCode' || screen === '') {
+        show('sPad');
+      }
+    }
+    function poll() {
+      fetch('https://ntfy.sh/' + TV_CONF.statusTopic + '/json?poll=1&since=' + (lastT ? lastT : '24h'))
+        .then(function (r) { return r.text(); })
+        .then(function (txt) {
+          var last = null;
+          txt.split('\n').forEach(function (l) { try { var o = JSON.parse(l); if (o.event === 'message') last = o; } catch (e) {} });
+          if (last) { lastT = last.time; try { apply(JSON.parse(last.message)); } catch (e) {} }
+          else if (!state && screen === '') { show('sPad'); }
+        }).catch(function () {});
+    }
+    var fastUntil = 0;
+    function fastPoll() { fastUntil = Date.now() + 90000; }
+    function loop() {
+      poll();
+      var busy = state && /scanning|connecting|allow|code/.test(state.s);
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(loop, (busy || Date.now() < fastUntil) ? 3000 : 30000);
+    }
+
+    function leave() { location.href = '../index.html?v=' + Date.now(); }
+
+    // ---- Brillen-Gesten ----
+    var DIRS = { ArrowUp: ['up', 'bu'], ArrowDown: ['down', 'bd'], ArrowLeft: ['left', 'bl'], ArrowRight: ['right', 'br'] };
+    document.addEventListener('keydown', function (e) {
+      var k = e.key, back = (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace');
+      if (screen === 'sPad') {
+        if (DIRS[k]) { e.preventDefault(); send(DIRS[k][0]); flash($(DIRS[k][1])); }
+        else if (k === 'Enter' || k === ' ') { e.preventDefault(); send('ok'); flash($('bc')); }
+        else if (back) { e.preventDefault(); show('sKeys'); }
+        return;
+      }
+      if (screen === 'sCode') {
+        e.preventDefault();
+        if (k === 'ArrowUp') code[pos] = (code[pos] + 1) % 16;
+        else if (k === 'ArrowDown') code[pos] = (code[pos] + 15) % 16;
+        else if (k === 'ArrowRight') pos = Math.min(5, pos + 1);
+        else if (k === 'ArrowLeft') pos = Math.max(0, pos - 1);
+        else if (k === 'Enter' || k === ' ') { send('code ' + code.map(function (v) { return HEX[v]; }).join('')); $('codeMsg').textContent = 'Prüfe …'; fastPoll(); }
+        else if (back) { renderSetup(true); show('sSetup'); }
+        drawCode(); return;
+      }
+      var list = [].slice.call(document.querySelectorAll('.screen.active button'));
+      if (!list.length) return;
+      var i = list.indexOf(document.activeElement), cols = screen === 'sKeys' ? 4 : 1, n = i;
+      if (k === 'ArrowRight') n = i + 1; else if (k === 'ArrowLeft') n = i - 1;
+      else if (k === 'ArrowDown') n = i + cols; else if (k === 'ArrowUp') n = i - cols;
+      else if (back) { e.preventDefault(); if (screen === 'sKeys') show('sPad'); else if (state && state.s === 'ready') show('sPad'); else leave(); return; }
+      else return;
+      e.preventDefault();
+      var t = list[Math.max(0, Math.min(list.length - 1, n < 0 && i < 0 ? 0 : n))];
+      t.focus(); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' });
+    }, true);
+    history.pushState({ n: 1 }, '');
+    window.addEventListener('popstate', function () { history.pushState({ n: 1 }, ''); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+
+    if (!KEY) {
+      show('sSetup'); $('setupMsg').textContent = 'Bitte zuerst einmal YouTube im untyp-Menü öffnen (verbindet die Brille), dann hierher zurück.';
+      setupButton('Zurück zum Menü', '', leave); $('setupList').querySelector('button').focus();
+      return;
+    }
+    drawCode();
+    send('open');
+    setTimeout(loop, 1500);
+  })();
+  </script>
+</body>
+</html>
