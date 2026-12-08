@@ -89,8 +89,13 @@
     function send(cmd) {
       if (!KEY) return;
       // text/plain spart die Vorab-Anfrage des Browsers (eine komplette Runde zum Server weniger pro Tastendruck)
-      fetch(TV_CONF.api + '/mirror-cmd', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true,
-        body: JSON.stringify({ session_key: KEY, type: 'focus', payload: 'tv ' + cmd }) }).catch(function () {});
+      var body = JSON.stringify({ session_key: KEY, type: 'focus', payload: 'tv ' + cmd });
+      var old = function () { fetch(TV_CONF.api + '/mirror-cmd', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true, body: body }).catch(function () {}); };
+      if (send.slow) return old();
+      // schneller Kanal (eine Datenbank-Runde statt drei); gibt es ihn noch nicht, automatisch der alte
+      fetch(TV_CONF.api + '/cmd-fast', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true, body: body })
+        .then(function (r) { if (r.status === 404 && !send.ok) { send.slow = true; old(); } else if (r.ok) send.ok = true; else if (r.status >= 500) old(); })
+        .catch(function () { old(); });
     }
     function flash(el) { el.classList.add('hit'); setTimeout(function () { el.classList.remove('hit'); }, 180); }
 
