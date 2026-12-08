@@ -220,12 +220,12 @@
         }).catch(function () {});
     }
     var fastUntil = 0;
-    function fastPoll() { fastUntil = Date.now() + 90000; }
+    function fastPoll() { fastUntil = Date.now() + 90000; clearTimeout(pollTimer); pollTimer = setTimeout(loop, 600); }
     function loop() {
       poll();
       var busy = state && /scanning|connecting|allow|code/.test(state.s);
       clearTimeout(pollTimer);
-      pollTimer = setTimeout(loop, (busy || Date.now() < fastUntil) ? 3000 : 30000);
+      pollTimer = setTimeout(loop, busy ? 1000 : (Date.now() < fastUntil ? 1500 : 30000));
     }
 
     function leave() { location.href = '../index.html?v=' + Date.now(); }
