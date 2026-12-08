@@ -7,13 +7,16 @@
   <meta name="mrbd-web-app-capable" content="yes">
   <meta name="theme-color" content="#000000">
   <title>TikTok</title>
+  <link rel="preconnect" href="https://www.tiktok.com">
+  <link rel="dns-prefetch" href="https://www.tiktok.com">
   <link rel="stylesheet" href="../shared/glass.css?v=1796770000">
   <style>
     .app-root { padding: 0; }
     .stage { position: relative; width: 600px; height: 600px; overflow: hidden; background: #000; }
     .slot { position: absolute; left: 131px; top: 0; width: 338px; height: 600px; background: #000; }
     .slot iframe { width: 338px; height: 600px; border: 0; display: block; pointer-events: none; }
-    .slot.pre { visibility: hidden; }
+    .slot { z-index: 1; } .slot.cur { z-index: 2; }
+    .msg, .toast { z-index: 3; }
     .side { position: absolute; top: 0; width: 125px; height: 600px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 16px 8px; font-size: 14px; color: var(--text-3); }
     .side.l { left: 0; align-items: flex-start; }
     .side.r { right: 0; align-items: flex-end; text-align: right; }
@@ -47,8 +50,8 @@
       <button id="catch" aria-label="Steuerung"></button>
     </div>
   </main>
-  <script src="config.js?v=1796770000"></script>
-  <script src="tt.js?v=1796770000"></script>
+  <script src="config.js?v=1796990000"></script>
+  <script src="tt.js?v=1796990000"></script>
   <script src="../shared/drm-probe.js?v=1796800000"></script>
 </body>
 </html>
