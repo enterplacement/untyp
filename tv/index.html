@@ -73,7 +73,7 @@
       <p class="big" id="codeMsg">Hoch/runter ändert · links/rechts wechselt · Pinch bestätigt</p>
     </section>
   </main>
-  <script src="config.js?v=1796900000"></script>
+  <script src="config.js?v=1797010000"></script>
   <script>
   (function () {
     var $ = function (id) { return document.getElementById(id); };
@@ -88,7 +88,8 @@
     }
     function send(cmd) {
       if (!KEY) return;
-      fetch(TV_CONF.api + '/mirror-cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      // text/plain spart die Vorab-Anfrage des Browsers (eine komplette Runde zum Server weniger pro Tastendruck)
+      fetch(TV_CONF.api + '/mirror-cmd', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true,
         body: JSON.stringify({ session_key: KEY, type: 'focus', payload: 'tv ' + cmd }) }).catch(function () {});
     }
     function flash(el) { el.classList.add('hit'); setTimeout(function () { el.classList.remove('hit'); }, 180); }
@@ -216,6 +217,9 @@
     }
     drawCode();
     send('open');
+    // Solange die Fernbedienung offen ist, bleibt der Mac im Schnellmodus (Tasten kommen ohne Wartezeit an)
+    setInterval(function () { if (!document.hidden) send('ping'); }, 45000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) send('ping'); });
     setTimeout(loop, 1500);
   })();
   </script>
