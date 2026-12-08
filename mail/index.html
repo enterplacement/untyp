@@ -7,7 +7,7 @@
   <meta name="mrbd-web-app-capable" content="yes">
   <meta name="theme-color" content="#000000">
   <title>Postfach</title>
-  <link rel="stylesheet" href="../shared/glass.css?v=1797000000">
+  <link rel="stylesheet" href="../shared/glass.css?v=1797010000">
   <style>
     [hidden] { display: none !important; }
     .st { font-size: 14px; color: var(--text-3); margin-left: auto; text-align: right; white-space: nowrap; }
@@ -36,6 +36,17 @@
     .body::-webkit-scrollbar { display: none; }
     .bar { flex: none; height: 4px; background: var(--surface-2); border-radius: 2px; margin-top: 6px; }
     .bar i { display: block; height: 4px; background: var(--focus); border-radius: 2px; width: 0; }
+    .m { position: relative; transition: transform .16s ease-out, opacity .16s ease-out; }
+    .m.arm { border-color: #ff453a; background: #3a1512; }
+    .m.arm .b { opacity: .35; }
+    .m .ask { display: none; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); background: #ff453a; color: #fff;
+              font-size: 16px; font-weight: 800; padding: 8px 12px; border-radius: 10px; }
+    .m.arm .ask { display: block; }
+    .m.gone { transform: translateX(-110%); opacity: 0; }
+    .toast { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); background: #26292e; color: #fff; padding: 10px 18px;
+             border-radius: 14px; font-size: 17px; font-weight: 700; display: none; white-space: nowrap; z-index: 5; border: 2px solid var(--surface-2); }
+    .toast.red { background: #ff453a; border-color: #ff453a; }
+    .app-root { position: relative; }
     .big { font-size: 22px; line-height: 1.4; color: var(--text-2); text-align: center; padding: 26px 14px 18px; }
     .big b { display: block; color: #fff; font-size: 26px; margin-bottom: 8px; }
   </style>
@@ -47,7 +58,7 @@
       <header class="head"><div class="badge" style="background:#0a84ff">✉</div>
         <div style="min-width:0"><p class="eyebrow" id="acct">Postfach</p><h1>Posteingang</h1></div><p class="st" id="st"></p></header>
       <nav class="list" id="list"></nav>
-      <p class="hint">Wischen = auswählen · Pinch = lesen</p>
+      <p class="hint" id="hList">Pinch = lesen · ◀ wischen = löschen</p>
     </section>
 
     <!-- 2) Lesen -->
@@ -56,7 +67,7 @@
         <p class="meta"><span id="rWhen"></span><span id="rPos"></span></p></div>
       <div class="body" id="rBody"></div>
       <div class="bar"><i id="rBar"></i></div>
-      <p class="hint">▲▼ blättern · ◀▶ andere Mail · Zurück = Liste</p>
+      <p class="hint" id="hRead">▲▼ blättern · ◀▶ andere Mail · Zurück = Liste</p>
     </section>
 
     <!-- 3) Hinweis / Einrichten -->
@@ -66,6 +77,7 @@
       <p class="big" id="info"></p>
       <nav class="list" id="infoList"></nav>
     </section>
+    <div class="toast" id="toast"></div>
   </main>
   <script>
   (function () {
@@ -74,6 +86,15 @@
     var KEY = null; try { KEY = localStorage.getItem('untyp_yt_session'); } catch (e) {}
     var READ = 'untyp_mail_read';
     var st = { screen: '', items: [], at: null, status: null, open: -1, focusId: null, asked: 0 };
+    var gone = {}, arm = null, delT = null, lastPinch = 0;
+    var HAS_UP = false; try { HAS_UP = localStorage.getItem('untyp_keyup') === '1'; } catch (e) {}
+    var hold = { down: false, t: 0, used: false, long: false, timer: null };
+    function toast(t, red) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (red ? ' red' : ''); el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { el.style.display = 'none'; }, red ? 60000 : 1600); }
+    function untoast() { clearTimeout(toast.t); $('toast').style.display = 'none'; }
+    function hints() {
+      $('hList').textContent = HAS_UP ? 'Pinch = lesen · Halten + ◀ = löschen' : 'Pinch = lesen · ◀ wischen = löschen';
+      $('hRead').textContent = HAS_UP ? '▲▼ blättern · ◀▶ andere Mail · Halten + ◀ = löschen' : '▲▼ blättern · ◀▶ andere Mail · Zurück = Liste';
+    }
     var readIds = []; try { readIds = JSON.parse(localStorage.getItem(READ) || '[]'); } catch (e) {}
 
     function api(fn, body) {
@@ -100,13 +121,13 @@
       var list = $('list'), keep = st.focusId;
       list.innerHTML = '';
       st.items.forEach(function (m, i) {
-        var b = document.createElement('button'); b.className = 'm' + (unread(m) ? ' un' : ''); b.setAttribute('data-i', i);
-        b.innerHTML = '<span class="dot"></span><span class="b"><span class="top"><span class="who"></span><span class="when"></span></span><span class="sub" style="display:block"></span><span class="pre" style="display:block"></span></span>';
+        var b = document.createElement('button'); b.className = 'm' + (unread(m) ? ' un' : '') + (arm === m.id ? ' arm' : ''); b.setAttribute('data-i', i);
+        b.innerHTML = '<span class="dot"></span><span class="b"><span class="top"><span class="who"></span><span class="when"></span></span><span class="sub" style="display:block"></span><span class="pre" style="display:block"></span></span><span class="ask">Löschen? Pinch</span>';
         b.querySelector('.who').textContent = m.from;
         b.querySelector('.when').textContent = when(m.ts) + (m.att ? ' · 📎' : '');
         b.querySelector('.sub').textContent = m.subject;
         b.querySelector('.pre').textContent = (m.text || '').replace(/\s+/g, ' ').slice(0, 90);
-        b.addEventListener('click', function () { openMail(i); });
+        b.addEventListener('click', function () { if (Date.now() - lastPinch < 450) return; if (arm === m.id) del(i); else openMail(i); });
         b.addEventListener('focus', function () { st.focusId = m.id; });
         list.appendChild(b);
       });
@@ -135,6 +156,33 @@
     function bar() { var b = $('rBody'), max = b.scrollHeight - b.clientHeight; $('rBar').style.width = (max <= 0 ? 100 : Math.max(4, Math.round(100 * b.scrollTop / max))) + '%'; }
     $('rBody').addEventListener('scroll', bar);
     function page(dir) { var b = $('rBody'); b.scrollTop += dir * Math.round(b.clientHeight * 0.75); }
+
+    // ---------- Löschen (wandert in den Papierkorb des Postfachs) ----------
+    function focusedIndex() { return [].indexOf.call($('list').children, document.activeElement); }
+    function setArm(id) { arm = id; [].forEach.call($('list').children, function (b, k) { b.classList.toggle('arm', !!id && st.items[k] && st.items[k].id === id); }); }
+    function del(i) {
+      var m = st.items[i]; if (!m) return;
+      arm = null; gone[m.id] = Date.now(); mac('delete ' + m.id);
+      var row = $('list').children[i];
+      st.items.splice(i, 1);
+      toast('In den Papierkorb verschoben');
+      var after = function () {
+        if (!st.items.length) { info('Posteingang leer', 'Im Postfach liegen keine Mails.'); return; }
+        if (st.screen === 'sRead') openMail(Math.min(i, st.items.length - 1));
+        else { st.focusId = (st.items[i] || st.items[i - 1]).id; renderList(); }
+      };
+      if (st.screen === 'sList' && row) { row.classList.add('gone'); setTimeout(after, 170); } else after();
+      fast();
+      clearTimeout(delT); delT = setTimeout(function () { gone = {}; st.at = null; load(); }, 45000);   // Kontrolle: ist sie wirklich weg?
+    }
+    // Kurzer Pinch
+    function tap() {
+      lastPinch = Date.now();
+      if (st.screen === 'sRead') { page(1); return; }
+      if (st.screen === 'sList') { var i = focusedIndex(); if (i < 0) return; if (arm && st.items[i] && st.items[i].id === arm) del(i); else openMail(i); return; }
+      var a = document.activeElement; if (a && a.parentNode === $('infoList')) a.click();
+    }
+    function current() { return st.screen === 'sRead' ? st.open : (st.screen === 'sList' ? focusedIndex() : -1); }
 
     // ---------- Hinweis ----------
     function info(title, text, buttons) {
@@ -166,7 +214,7 @@
       if (d.status === 'login_failed') { info('Anmeldung abgelehnt', 'IONOS hat das Passwort nicht angenommen. Bitte am Mac neu eingeben.', [['Fenster am Mac öffnen', askSetup]]); return; }
       if (d.status === 'offline') { info('Postfach nicht erreichbar', 'Der Mac kommt gerade nicht zu IONOS durch. Es wird von selbst weiter versucht.', [['Nochmal versuchen', function () { mac('refresh'); fast(); }]]); return; }
       var openId = st.screen === 'sRead' && st.items[st.open] ? st.items[st.open].id : null;
-      st.items = d.items || [];
+      st.items = (d.items || []).filter(function (m) { return !(gone[m.id] && Date.now() - gone[m.id] < 60000); });
       if (openId) { st.open = -1; st.items.forEach(function (m, k) { if (m.id === openId) st.open = k; }); if (st.open >= 0) $('rPos').textContent = (st.open + 1) + ' / ' + st.items.length; }
       if (!st.items.length) { info('Posteingang leer', 'Im Postfach liegen keine Mails.'); return; }
       if (st.screen !== 'sRead') show('sList');
@@ -180,26 +228,89 @@
     function leave() { location.href = '../index.html?v=' + Date.now(); }
 
     // ---------- Bedienung ----------
+    // Pinch halten + nach links schieben = löschen. Kennt die Brille kein „Halten“, geht es in zwei Schritten:
+    // nach links wischen (Zeile wird rot), dann Pinch.
+    function isPinch(k) { return k === 'Enter' || k === ' '; }
     document.addEventListener('keydown', function (e) {
       var k = e.key, back = (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace');
+      if (isPinch(k)) {
+        e.preventDefault();
+        if (e.repeat) { hold.long = true; return; }
+        if (hold.down) return;
+        hold.down = true; hold.t = Date.now(); hold.used = false; hold.long = false;
+        clearTimeout(hold.timer);
+        if (HAS_UP) hold.timer = setTimeout(function () { if (hold.down && !hold.used && current() >= 0) toast('◀ schieben = löschen · loslassen = abbrechen', true); }, 380);
+        else hold.timer = setTimeout(function () { if (hold.down && !hold.used && !hold.long) { hold.down = false; tap(); } }, 260);   // Brille meldet kein Loslassen
+        return;
+      }
+      if (hold.down && k === 'ArrowLeft' && current() >= 0) {      // gehalten + links = sofort löschen
+        e.preventDefault(); hold.used = true; clearTimeout(hold.timer); untoast(); del(current()); return;
+      }
       if (st.screen === 'sRead') {
         if (back) { e.preventDefault(); show('sList'); renderList(); }
         else if (k === 'ArrowDown') { e.preventDefault(); page(1); }
         else if (k === 'ArrowUp') { e.preventDefault(); page(-1); }
         else if (k === 'ArrowRight') { e.preventDefault(); if (st.open + 1 < st.items.length) openMail(st.open + 1); }
         else if (k === 'ArrowLeft') { e.preventDefault(); if (st.open > 0) openMail(st.open - 1); }
-        else if (k === 'Enter' || k === ' ') { e.preventDefault(); page(1); }
         return;
       }
-      if (back) { e.preventDefault(); leave(); return; }
-      var box = st.screen === 'sList' ? $('list') : $('infoList');
-      var bs = [].slice.call(box.children); if (!bs.length) return;
-      var i = bs.indexOf(document.activeElement), n;
-      if (k === 'ArrowDown' || k === 'ArrowRight') n = i + 1; else if (k === 'ArrowUp' || k === 'ArrowLeft') n = i - 1; else return;
+      if (back) { e.preventDefault(); if (arm) { setArm(null); return; } leave(); return; }
+      if (st.screen === 'sList') {
+        var i = focusedIndex();
+        if (k === 'ArrowLeft') { e.preventDefault(); if (i >= 0) setArm(arm === st.items[i].id ? null : st.items[i].id); return; }
+        if (k === 'ArrowRight') { e.preventDefault(); setArm(null); return; }
+        if (k === 'ArrowDown' || k === 'ArrowUp') {
+          e.preventDefault(); setArm(null);
+          var bs = [].slice.call($('list').children); if (!bs.length) return;
+          var t = bs[Math.max(0, Math.min(bs.length - 1, i < 0 ? 0 : i + (k === 'ArrowDown' ? 1 : -1)))];
+          t.focus(); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' });
+        }
+        return;
+      }
+      var box = $('infoList'), bl = [].slice.call(box.children); if (!bl.length) return;
+      var j = bl.indexOf(document.activeElement), n;
+      if (k === 'ArrowDown' || k === 'ArrowRight') n = j + 1; else if (k === 'ArrowUp' || k === 'ArrowLeft') n = j - 1; else return;
       e.preventDefault();
-      var t = bs[Math.max(0, Math.min(bs.length - 1, i < 0 ? 0 : n))];
-      t.focus(); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' });
+      bl[Math.max(0, Math.min(bl.length - 1, j < 0 ? 0 : n))].focus();
     }, true);
+    document.addEventListener('keyup', function (e) {
+      if (!isPinch(e.key)) return;
+      e.preventDefault();
+      if (!HAS_UP) { HAS_UP = true; try { localStorage.setItem('untyp_keyup', '1'); } catch (x) {} hints(); }
+      clearTimeout(hold.timer); untoast();
+      if (!hold.down) return;                         // schon erledigt
+      var dur = Date.now() - hold.t; hold.down = false;
+      if (hold.used) return;
+      if (dur < 600 && !hold.long) tap();             // langes Halten ohne Schieben = abbrechen
+    }, true);
+    // Falls die Brille „Halten + Schieben“ als Ziehen mit dem Zeiger meldet
+    var drag = null;
+    document.addEventListener('pointerdown', function (e) {
+      var row = e.target && e.target.closest ? e.target.closest('.m') : null;
+      drag = { x: e.clientX, y: e.clientY, i: row ? +row.getAttribute('data-i') : (st.screen === 'sRead' ? st.open : -1), done: false };
+    }, true);
+    document.addEventListener('pointermove', function (e) {
+      if (!drag || drag.done || drag.i < 0) return;
+      if (drag.x - e.clientX > 80 && Math.abs(e.clientY - drag.y) < 60) { drag.done = true; lastPinch = Date.now(); del(drag.i); }
+    }, true);
+    document.addEventListener('pointerup', function () { if (drag && drag.done) lastPinch = Date.now(); drag = null; }, true);
+
+    // ---------- Was meldet die Brille bei Gesten? (einmal fürs Protokoll am Mac, ohne Inhalte) ----------
+    var G = { ev: [], last: 0, moves: 0, sent: 0, timer: null };
+    function gsend() {
+      if (!G.ev.length || G.sent >= 2) return; G.sent++;
+      api('mirror-cmd', { session_key: KEY, type: 'focus', payload: ('drmtest gesten ' + G.ev.join(' ')).slice(0, 900) }).catch(function () {});
+      G.ev = [];
+    }
+    function glog(tag) {
+      if (G.sent >= 2 || !KEY) return;
+      var now = Date.now(); G.ev.push(tag + '+' + (G.last ? Math.min(9999, now - G.last) : 0)); G.last = now;
+      if (G.ev.length >= 28) gsend(); else if (!G.timer) G.timer = setTimeout(function () { G.timer = null; gsend(); }, 40000);
+    }
+    ['keydown', 'keyup'].forEach(function (t) { document.addEventListener(t, function (e) { glog((t === 'keydown' ? 'kd' : 'ku') + String(e.key).replace(/[^A-Za-z0-9]/g, '_').slice(0, 12) + (e.repeat ? 'R' : '')); }, true); });
+    ['pointerdown', 'pointerup', 'pointercancel', 'click', 'wheel', 'touchstart', 'touchend', 'contextmenu'].forEach(function (t) { document.addEventListener(t, function (e) { glog(t.replace('pointer', 'p') + (e.pointerType ? '_' + e.pointerType : '')); }, true); });
+    document.addEventListener('pointermove', function () { if (++G.moves === 5) glog('pmove'); }, true);
+
     // Fokus nie verlieren, sonst reagiert die Brille nicht auf Wischen
     setInterval(function () {
       if (st.screen === 'sRead') return;
@@ -210,6 +321,7 @@
     window.addEventListener('popstate', function () { history.pushState({ n: 1 }, ''); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
 
     if (!KEY) { info('Erst verbinden', 'Bitte einmal die YouTube-App im untyp-Menü öffnen und anmelden. Das Postfach nutzt dieselbe Verbindung.'); return; }
+    hints();
     info('Lade Mails …', '');
     mac('refresh');           // der Mac schaut sofort nach neuen Mails
     load(); fast();
