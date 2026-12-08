@@ -40,10 +40,10 @@
     .code.pin div { width: 58px; height: 70px; font-size: 40px; }
     .pad10 { display: none; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 330px; margin: 0 auto; }
     .pad10.on { display: grid; }
-    .pad10 div { height: 62px; border-radius: 14px; background: var(--surface); display: grid; place-items: center;
+    .pad10 button { color: inherit; font-family: inherit; outline: none; height: 62px; border-radius: 14px; background: var(--surface); display: grid; place-items: center;
                  font-size: 34px; font-weight: 800; border: 3px solid transparent; }
-    .pad10 div.f { border-color: var(--focus); background: var(--surface-2); }
-    .pad10 div.hit { background: var(--focus); }
+    .pad10 button.f { border-color: var(--focus); background: var(--surface-2); }
+    .pad10 button.hit { background: var(--focus); }
     .big { font-size: 22px; line-height: 1.35; color: var(--text-2); text-align: center; padding: 16px 10px; }
   </style>
 </head>
@@ -134,7 +134,8 @@
       if (pinMode) {
         for (var i = 0; i < 4; i++) { var d = document.createElement('div'); d.textContent = pinStr[i] || ''; if (i === pinStr.length) d.className = 'on'; $('code').appendChild(d); }
         $('pad10').innerHTML = '';
-        PADK.forEach(function (t, i) { var b = document.createElement('div'); b.textContent = t; if (i === kf) b.className = 'f'; b.addEventListener('click', function () { kf = i; pinPress(); }); $('pad10').appendChild(b); });
+        PADK.forEach(function (t, i) { var b = document.createElement('button'); b.textContent = t; if (i === kf) b.className = 'f'; b.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); kf = i; pinPress(); }); $('pad10').appendChild(b); });
+        var fb = $('pad10').children[kf]; if (fb) fb.focus();
         return;
       }
       code.forEach(function (v, i) { var d = document.createElement('div'); d.textContent = HEX[v]; if (i === pos) d.className = 'on'; $('code').appendChild(d); });
@@ -155,7 +156,7 @@
       code = pin ? [0, 0, 0, 0] : [0, 0, 0, 0, 0, 0];
       pos = 0;
       $('codeTitle').textContent = pin ? 'PIN vom Fernseher' : 'Code vom Fernseher';
-      drawCode(); show('sCode');
+      show('sCode'); drawCode();
     }
 
     // ---- Einrichten ----
@@ -200,6 +201,8 @@
       if (st.s === 'code') {
         if (screen !== 'sCode') startCode(st.pin);
         $('codeMsg').textContent = st.wrong ? (st.pin ? 'PIN falsch – neue PIN eintippen.' : 'Code falsch – bitte nochmal.') : (st.pin ? 'Ziffer wählen · Pinch tippt · nach 4 Ziffern geht es automatisch los' : 'Hoch/runter ändert · links/rechts wechselt · Pinch bestätigt');
+      } else if (screen === 'sCode' && pinMode && (st.s === 'connecting' || st.s === 'error')) {
+        $('codeMsg').textContent = st.msg || 'Prüfe …';
       } else if (st.s === 'none' || st.s === 'found' || st.s === 'scanning' || st.s === 'allow' || st.s === 'connecting' || (st.s === 'error' && !st.name)) {
         renderSetup(false); if (screen !== 'sSetup') show('sSetup');
       } else if (screen === 'sSetup' || screen === 'sCode' || screen === '') {
@@ -243,7 +246,7 @@
         else if (k === 'ArrowLeft') kf = kf % 3 === 0 ? kf : kf - 1;
         else if (k === 'ArrowDown') kf = Math.min(11, kf + 3);
         else if (k === 'ArrowUp') kf = Math.max(0, kf - 3);
-        else if (k === 'Enter' || k === ' ') { pinPress(); return; }
+        else if (k === 'Enter' || k === ' ') { pinPress(); return; }   // preventDefault oben verhindert den Doppel-Klick
         else if (back) { renderSetup(true); show('sSetup'); return; }
         drawCode(); return;
       }
