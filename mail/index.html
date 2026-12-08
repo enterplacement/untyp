@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <meta name="theme-color" content="#000000">
+  <title>Postfach</title>
+  <link rel="stylesheet" href="../shared/glass.css?v=1797000000">
+  <style>
+    [hidden] { display: none !important; }
+    .st { font-size: 14px; color: var(--text-3); margin-left: auto; text-align: right; white-space: nowrap; }
+    .st.ok { color: #3ddc84; } .st.bad { color: #ff6b6b; }
+    /* Liste */
+    .m { display: flex; gap: 12px; align-items: flex-start; width: 100%; flex: none; padding: 12px 14px; border-radius: 16px;
+         border: 3px solid transparent; background: var(--surface); color: var(--text); text-align: left; font: inherit; outline: none; }
+    .m:focus { border-color: var(--focus); background: var(--surface-2); }
+    .m .dot { width: 12px; height: 12px; border-radius: 50%; background: transparent; flex: none; margin-top: 8px; }
+    .m.un .dot { background: var(--focus); }
+    .m .b { min-width: 0; flex: 1; }
+    .m .top { display: flex; gap: 10px; align-items: baseline; }
+    .m .who { font-size: 19px; font-weight: 600; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .m.un .who { font-weight: 800; color: #fff; }
+    .m .when { font-size: 14px; color: var(--text-3); flex: none; }
+    .m .sub { font-size: 17px; color: var(--text-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .m.un .sub { color: #fff; }
+    .m .pre { font-size: 14px; color: var(--text-3); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Lesen */
+    .rhead { flex: none; padding: 0 4px 10px; border-bottom: 2px solid var(--surface-2); }
+    .rhead .who { font-size: 20px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rhead .sub { font-size: 17px; color: var(--text-2); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .rhead .meta { font-size: 14px; color: var(--text-3); margin-top: 4px; display: flex; justify-content: space-between; }
+    .body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 14px 6px 40px; font-size: 22px; line-height: 1.45;
+            color: #fff; white-space: pre-wrap; word-break: break-word; scroll-behavior: smooth; }
+    .body::-webkit-scrollbar { display: none; }
+    .bar { flex: none; height: 4px; background: var(--surface-2); border-radius: 2px; margin-top: 6px; }
+    .bar i { display: block; height: 4px; background: var(--focus); border-radius: 2px; width: 0; }
+    .big { font-size: 22px; line-height: 1.4; color: var(--text-2); text-align: center; padding: 26px 14px 18px; }
+    .big b { display: block; color: #fff; font-size: 26px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <main class="app-root">
+    <!-- 1) Liste -->
+    <section class="screen" id="sList">
+      <header class="head"><div class="badge" style="background:#0a84ff">✉</div>
+        <div style="min-width:0"><p class="eyebrow" id="acct">Postfach</p><h1>Posteingang</h1></div><p class="st" id="st"></p></header>
+      <nav class="list" id="list"></nav>
+      <p class="hint">Wischen = auswählen · Pinch = lesen</p>
+    </section>
+
+    <!-- 2) Lesen -->
+    <section class="screen" id="sRead">
+      <div class="rhead"><p class="who" id="rWho"></p><p class="sub" id="rSub"></p>
+        <p class="meta"><span id="rWhen"></span><span id="rPos"></span></p></div>
+      <div class="body" id="rBody"></div>
+      <div class="bar"><i id="rBar"></i></div>
+      <p class="hint">▲▼ blättern · ◀▶ andere Mail · Zurück = Liste</p>
+    </section>
+
+    <!-- 3) Hinweis / Einrichten -->
+    <section class="screen" id="sInfo">
+      <header class="head"><div class="badge" style="background:#0a84ff">✉</div>
+        <div><p class="eyebrow">Postfach</p><h1>Einrichten</h1></div></header>
+      <p class="big" id="info"></p>
+      <nav class="list" id="infoList"></nav>
+    </section>
+  </main>
+  <script>
+  (function () {
+    var API = 'https://untyp.com/api/public';
+    var $ = function (id) { return document.getElementById(id); };
+    var KEY = null; try { KEY = localStorage.getItem('untyp_yt_session'); } catch (e) {}
+    var READ = 'untyp_mail_read';
+    var st = { screen: '', items: [], at: null, status: null, open: -1, focusId: null, asked: 0 };
+    var readIds = []; try { readIds = JSON.parse(localStorage.getItem(READ) || '[]'); } catch (e) {}
+
+    function api(fn, body) {
+      return fetch(API + '/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
+    }
+    function mac(cmd) { return api('mirror-cmd', { session_key: KEY, type: 'focus', payload: 'mail ' + cmd }).catch(function () {}); }
+    function show(id) {
+      st.screen = id;
+      ['sList', 'sRead', 'sInfo'].forEach(function (s) { $(s).className = 'screen' + (s === id ? ' active' : ''); });
+    }
+    function unread(m) { return m.unread && readIds.indexOf(m.id) < 0; }
+    function when(ts) {
+      var d = new Date(ts * 1000), n = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; };
+      var hm = p(d.getHours()) + ':' + p(d.getMinutes());
+      if (d.toDateString() === n.toDateString()) return hm;
+      var y = new Date(n.getTime() - 86400000);
+      if (d.toDateString() === y.toDateString()) return 'gestern ' + hm;
+      return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '. ' + hm;
+    }
+
+    // ---------- Liste ----------
+    function renderList() {
+      var list = $('list'), keep = st.focusId;
+      list.innerHTML = '';
+      st.items.forEach(function (m, i) {
+        var b = document.createElement('button'); b.className = 'm' + (unread(m) ? ' un' : ''); b.setAttribute('data-i', i);
+        b.innerHTML = '<span class="dot"></span><span class="b"><span class="top"><span class="who"></span><span class="when"></span></span><span class="sub" style="display:block"></span><span class="pre" style="display:block"></span></span>';
+        b.querySelector('.who').textContent = m.from;
+        b.querySelector('.when').textContent = when(m.ts) + (m.att ? ' · 📎' : '');
+        b.querySelector('.sub').textContent = m.subject;
+        b.querySelector('.pre').textContent = (m.text || '').replace(/\s+/g, ' ').slice(0, 90);
+        b.addEventListener('click', function () { openMail(i); });
+        b.addEventListener('focus', function () { st.focusId = m.id; });
+        list.appendChild(b);
+      });
+      var n = st.items.filter(unread).length;
+      $('st').textContent = n ? n + ' ungelesen' : 'alles gelesen'; $('st').className = 'st' + (n ? ' ok' : '');
+      if (st.screen === 'sList') focusList(keep);
+    }
+    function focusList(id) {
+      var bs = [].slice.call($('list').children); if (!bs.length) return;
+      var i = 0; st.items.forEach(function (m, k) { if (m.id === id) i = k; });
+      bs[i].focus(); if (bs[i].scrollIntoView) bs[i].scrollIntoView({ block: 'nearest' });
+    }
+
+    // ---------- Lesen ----------
+    function openMail(i) {
+      var m = st.items[i]; if (!m) return;
+      st.open = i; st.focusId = m.id;
+      if (readIds.indexOf(m.id) < 0) { readIds.push(m.id); readIds = readIds.slice(-300); try { localStorage.setItem(READ, JSON.stringify(readIds)); } catch (e) {} }
+      $('rWho').textContent = m.from;
+      $('rSub').textContent = m.subject;
+      $('rWhen').textContent = when(m.ts) + (m.att ? ' · 📎 ' + m.att + (m.att > 1 ? ' Anhänge' : ' Anhang') : '');
+      $('rPos').textContent = (i + 1) + ' / ' + st.items.length;
+      var body = $('rBody'); body.style.scrollBehavior = 'auto'; body.textContent = m.text || '(kein Text – nur Bilder oder Anhänge)'; body.scrollTop = 0; body.style.scrollBehavior = '';
+      show('sRead'); bar();
+    }
+    function bar() { var b = $('rBody'), max = b.scrollHeight - b.clientHeight; $('rBar').style.width = (max <= 0 ? 100 : Math.max(4, Math.round(100 * b.scrollTop / max))) + '%'; }
+    $('rBody').addEventListener('scroll', bar);
+    function page(dir) { var b = $('rBody'); b.scrollTop += dir * Math.round(b.clientHeight * 0.75); }
+
+    // ---------- Hinweis ----------
+    function info(title, text, buttons) {
+      $('info').innerHTML = '<b></b><span></span>'; $('info').firstChild.textContent = title; $('info').lastChild.textContent = text;
+      var l = $('infoList'); l.innerHTML = '';
+      (buttons || []).concat([['Zurück zum Menü', leave]]).forEach(function (x) {
+        var b = document.createElement('button'); b.className = 'item';
+        b.innerHTML = '<span class="txt"><span class="t" style="display:block"></span></span>'; b.querySelector('.t').textContent = x[0];
+        b.addEventListener('click', x[1]); l.appendChild(b);
+      });
+      if (st.screen !== 'sInfo') { show('sInfo'); l.firstChild.focus(); }
+      else if ([].indexOf.call(l.children, document.activeElement) < 0) l.firstChild.focus();
+    }
+    function askSetup() { st.asked = Date.now(); mac('setup'); info('Jetzt am Mac eintippen', 'Am Mac ist das Fenster „untyp Postfach“ offen. Dort das Passwort eingeben. Danach erscheinen die Mails hier von selbst.', [['Fenster nochmal öffnen', askSetup]]); fast(); }
+
+    // ---------- Daten ----------
+    function apply(d) {
+      if (d._status === 401 || d.error === 'no_session') { st.dead = true; info('Erst verbinden', 'Bitte einmal die YouTube-App im untyp-Menü öffnen und anmelden. Das Postfach nutzt dieselbe Verbindung.'); return; }
+      if (d._status === 404) { info('Noch nicht bereit', 'Der Server für das Postfach wird gerade eingerichtet. Bitte in ein paar Minuten nochmal öffnen.'); return; }
+      if (d.none) { info('Mac nicht verbunden', 'Der Brillen-Spiegel am Mac hat noch keine Mails geschickt. Läuft er?', [['Nochmal versuchen', function () { mac('refresh'); fast(); }]]); return; }
+      if (d.unchanged) return;
+      if (!d.status) return;
+      st.at = d.at; st.status = d.status;
+      if (d.user) $('acct').textContent = d.user;
+      if (d.status === 'need_password') {
+        if (Date.now() - st.asked < 900000) return;      // Fenster ist schon offen
+        info('Passwort fehlt', 'Der Mac braucht einmal das Passwort für ' + (d.user || 'das Postfach') + '. Du tippst es selbst am Mac ein.', [['Fenster am Mac öffnen', askSetup]]); return;
+      }
+      if (d.status === 'login_failed') { info('Anmeldung abgelehnt', 'IONOS hat das Passwort nicht angenommen. Bitte am Mac neu eingeben.', [['Fenster am Mac öffnen', askSetup]]); return; }
+      if (d.status === 'offline') { info('Postfach nicht erreichbar', 'Der Mac kommt gerade nicht zu IONOS durch. Es wird von selbst weiter versucht.', [['Nochmal versuchen', function () { mac('refresh'); fast(); }]]); return; }
+      var openId = st.screen === 'sRead' && st.items[st.open] ? st.items[st.open].id : null;
+      st.items = d.items || [];
+      if (openId) { st.open = -1; st.items.forEach(function (m, k) { if (m.id === openId) st.open = k; }); if (st.open >= 0) $('rPos').textContent = (st.open + 1) + ' / ' + st.items.length; }
+      if (!st.items.length) { info('Posteingang leer', 'Im Postfach liegen keine Mails.'); return; }
+      if (st.screen !== 'sRead') show('sList');
+      renderList();
+    }
+    function load() { if (st.dead) return; api('mail-feed', { session_key: KEY, since: st.at }).then(apply).catch(function () { if (!st.at && st.screen === '') info('Keine Verbindung', 'Die Brille erreicht den Server gerade nicht.'); }); }
+    var fastUntil = 0, timer = null;
+    function fast() { fastUntil = Date.now() + 120000; clearTimeout(timer); timer = setTimeout(loop, 2500); }
+    function loop() { if (!document.hidden) load(); clearTimeout(timer); timer = setTimeout(loop, Date.now() < fastUntil ? 3000 : 20000); }
+
+    function leave() { location.href = '../index.html?v=' + Date.now(); }
+
+    // ---------- Bedienung ----------
+    document.addEventListener('keydown', function (e) {
+      var k = e.key, back = (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace');
+      if (st.screen === 'sRead') {
+        if (back) { e.preventDefault(); show('sList'); renderList(); }
+        else if (k === 'ArrowDown') { e.preventDefault(); page(1); }
+        else if (k === 'ArrowUp') { e.preventDefault(); page(-1); }
+        else if (k === 'ArrowRight') { e.preventDefault(); if (st.open + 1 < st.items.length) openMail(st.open + 1); }
+        else if (k === 'ArrowLeft') { e.preventDefault(); if (st.open > 0) openMail(st.open - 1); }
+        else if (k === 'Enter' || k === ' ') { e.preventDefault(); page(1); }
+        return;
+      }
+      if (back) { e.preventDefault(); leave(); return; }
+      var box = st.screen === 'sList' ? $('list') : $('infoList');
+      var bs = [].slice.call(box.children); if (!bs.length) return;
+      var i = bs.indexOf(document.activeElement), n;
+      if (k === 'ArrowDown' || k === 'ArrowRight') n = i + 1; else if (k === 'ArrowUp' || k === 'ArrowLeft') n = i - 1; else return;
+      e.preventDefault();
+      var t = bs[Math.max(0, Math.min(bs.length - 1, i < 0 ? 0 : n))];
+      t.focus(); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' });
+    }, true);
+    // Fokus nie verlieren, sonst reagiert die Brille nicht auf Wischen
+    setInterval(function () {
+      if (st.screen === 'sRead') return;
+      var box = st.screen === 'sList' ? $('list') : $('infoList');
+      if (box.children.length && [].indexOf.call(box.children, document.activeElement) < 0) { if (st.screen === 'sList') focusList(st.focusId); else box.firstChild.focus(); }
+    }, 500);
+    history.pushState({ n: 1 }, '');
+    window.addEventListener('popstate', function () { history.pushState({ n: 1 }, ''); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+
+    if (!KEY) { info('Erst verbinden', 'Bitte einmal die YouTube-App im untyp-Menü öffnen und anmelden. Das Postfach nutzt dieselbe Verbindung.'); return; }
+    info('Lade Mails …', '');
+    mac('refresh');           // der Mac schaut sofort nach neuen Mails
+    load(); fast();
+  })();
+  </script>
+</body>
+</html>
