@@ -7,16 +7,15 @@
   <meta name="mrbd-web-app-capable" content="yes">
   <meta name="theme-color" content="#000000">
   <title>Streaming</title>
-  <link rel="stylesheet" href="../shared/glass.css?v=1796790000">
+  <link rel="stylesheet" href="../shared/glass.css?v=1796990000">
   <style>
-    .big { font-size: 30px; font-weight: 800; line-height: 1.2; margin: 14px 4px 10px; }
-    .big.ok { color: #3ddc84; } .big.no { color: #ff6b6b; }
-    .rows { display: flex; flex-direction: column; gap: 8px; padding: 4px; }
-    .row { display: flex; justify-content: space-between; align-items: center; background: var(--surface); border-radius: 14px; padding: 12px 16px; font-size: 18px; }
-    .row b.ok { color: #3ddc84; } .row b.no { color: #ff6b6b; }
-    .why { font-size: 16px; color: var(--text-2); padding: 10px 6px; line-height: 1.4; }
-    .item.svc { min-height: 64px; } .item.svc .icon { width: 44px; height: 44px; font-size: 15px; }
-    .rows.small .row { padding: 6px 16px; font-size: 15px; }
+    [hidden] { display: none !important; }
+    .drm { flex: none; font-size: 15px; font-weight: 700; padding: 6px 12px; border-radius: 10px; background: var(--surface); margin-left: auto; white-space: nowrap; }
+    .drm.ok { color: #3ddc84; } .drm.no { color: #ff6b6b; }
+    .item.svc { min-height: 78px; }
+    .note { position: absolute; left: 24px; right: 24px; bottom: 24px; background: #26292e; border: 3px solid var(--focus); border-radius: 18px; padding: 16px 18px; font-size: 17px; line-height: 1.4; color: #fff; }
+    .note b { display: block; font-size: 20px; margin-bottom: 4px; }
+    .app-root { position: relative; }
   </style>
 </head>
 <body>
@@ -24,88 +23,108 @@
     <section class="screen active">
       <header class="head">
         <div class="badge" style="background:#e50914">▶</div>
-        <div><p class="eyebrow">Netflix · Prime Video · Paramount+ · Disney+</p><h1>Geht es auf der Brille?</h1></div>
+        <div><p class="eyebrow">Streaming</p><h1>Dienst öffnen</h1></div>
+        <span class="drm" id="drm">Prüfe …</span>
       </header>
-      <div class="big" id="big">Prüfe …</div>
-      <div class="rows" id="rows"></div>
-      <p class="why" id="why"></p>
       <nav class="list" id="nav">
-        <button class="item svc" data-u="https://www.netflix.com/" data-f hidden><span class="icon" style="background:#e50914">N</span><span class="txt"><span class="t" style="display:block">Netflix öffnen</span></span></button>
-        <button class="item svc" data-u="https://www.primevideo.com/" data-f hidden><span class="icon" style="background:#1a98ff">P</span><span class="txt"><span class="t" style="display:block">Prime Video öffnen</span></span></button>
-        <button class="item svc" data-u="https://www.paramountplus.com/" data-f hidden><span class="icon" style="background:#0064ff">P+</span><span class="txt"><span class="t" style="display:block">Paramount+ öffnen</span></span></button>
-        <button class="item svc" data-u="https://www.disneyplus.com/" data-f hidden><span class="icon" style="background:#113ccf">D+</span><span class="txt"><span class="t" style="display:block">Disney+ öffnen</span></span></button>
-        <button class="item" id="back" data-f><span class="icon" style="background:#26292e">←</span><span class="txt"><span class="t" style="display:block">Zurück zum Menü</span></span></button>
+        <button class="item svc" data-n="Netflix" data-u="https://www.netflix.com/" data-f><span class="icon" style="background:#e50914">N</span><span class="txt"><span class="t" style="display:block">Netflix</span><span class="s" style="display:block">netflix.com</span></span></button>
+        <button class="item svc" data-n="Prime Video" data-u="https://www.primevideo.com/" data-f><span class="icon" style="background:#1a98ff">P</span><span class="txt"><span class="t" style="display:block">Prime Video</span><span class="s" style="display:block">primevideo.com</span></span></button>
+        <button class="item svc" data-n="Paramount+" data-u="https://www.paramountplus.com/" data-f><span class="icon" style="background:#0064ff">P+</span><span class="txt"><span class="t" style="display:block">Paramount+</span><span class="s" style="display:block">paramountplus.com</span></span></button>
+        <button class="item svc" data-n="Disney+" data-u="https://www.disneyplus.com/" data-f><span class="icon" style="background:#113ccf">D+</span><span class="txt"><span class="t" style="display:block">Disney+</span><span class="s" style="display:block">disneyplus.com</span></span></button>
+        <button class="item svc" id="back" data-f><span class="icon" style="background:#26292e">←</span><span class="txt"><span class="t" style="display:block">Zurück zum Menü</span></span></button>
       </nav>
+      <p class="hint">Wischen zum Auswählen · Pinch zum Öffnen</p>
+      <div class="note" id="note" hidden></div>
     </section>
   </main>
   <script>
-    // Netflix spielt nur, wenn der Browser geschützte Videos abspielen darf (Kopierschutz „Widevine“).
-    // Diese Seite fragt die Brille nur, ob sie das kann. Sie umgeht nichts.
+    // Öffnet die echten Seiten der Dienste. Ob ein Film läuft, hängt davon ab, ob die Brille
+    // kopiergeschützte Videos abspielen darf (Widevine). Diese Seite prüft das nur, sie umgeht nichts.
     (function () {
       var $ = function (id) { return document.getElementById(id); };
-      var SYSTEMS = [['Widevine (brauchen alle vier Dienste)', 'com.widevine.alpha'], ['PlayReady', 'com.microsoft.playready'], ['FairPlay', 'com.apple.fps']];
       var CONF = [{ initDataTypes: ['cenc'], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }] }];
-      function row(name, ok) {
-        var d = document.createElement('div'); d.className = 'row';
-        d.innerHTML = '<span></span><b class="' + (ok ? 'ok' : 'no') + '">' + (ok ? 'ja' : 'nein') + '</b>';
-        d.firstChild.textContent = name; $('rows').appendChild(d);
-      }
-      function check(key) {
-        if (!navigator.requestMediaKeySystemAccess) return Promise.resolve(false);
-        return navigator.requestMediaKeySystemAccess(key, CONF).then(function () { return true; }, function () { return false; });
-      }
-      Promise.all(SYSTEMS.map(function (s) { return check(s[1]); })).then(function (res) {
-        SYSTEMS.forEach(function (s, i) { row(s[0], res[i]); });
-        var ok = res[0], big = $('big');
-        // Ergebnis an den Mac melden (steht dort im Protokoll), damit es niemand abtippen muss
+      var widevine = null;                       // null = unbekannt, true/false = Ergebnis
+
+      // Rückmeldung an den Mac (steht dort im Protokoll), damit niemand etwas abtippen muss
+      function say(t) {
         try {
-          var key = localStorage.getItem('untyp_yt_session');
-          var say = function (t) {
-            return fetch('https://untyp.com/api/public/mirror-cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ session_key: key, type: 'focus', payload: t }) }).catch(function () {});
-          };
-          if (key) {
-            say('drmtest widevine=' + (res[0] ? 1 : 0) + ' playready=' + (res[1] ? 1 : 0) + ' fairplay=' + (res[2] ? 1 : 0) + ' eme=' + (navigator.requestMediaKeySystemAccess ? 1 : 0));
-            say('drmtest ua ' + String(navigator.userAgent).replace(/[^A-Za-z0-9 ./_;()-]/g, '').slice(0, 150));
-          }
+          var key = localStorage.getItem('untyp_yt_session'); if (!key) return;
+          fetch('https://untyp.com/api/public/mirror-cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+            body: JSON.stringify({ session_key: key, type: 'focus', payload: 'drmtest ' + t }) }).catch(function () {});
         } catch (e) {}
-        big.className = 'big ' + (ok ? 'ok' : 'no');
-        big.textContent = ok ? 'Technisch möglich' : 'Geht hier nicht';
-        $('why').textContent = ok
-          ? 'Die Brille kann geschützte Videos abspielen. Ob ein Dienst die Brille als Gerät zulässt, zeigt sich erst beim Öffnen. Anmelden musst du dich selbst.'
-          : 'Die Brille spielt keine kopiergeschützten Videos ab. Netflix, Prime Video, Paramount+ und Disney+ laufen deshalb in keiner Web-App.';
-        var svc = [].slice.call(document.querySelectorAll('.svc'));
-        svc.forEach(function (b) { b.hidden = !ok; });
-        if (ok) $('rows').className = 'rows small';
-        (ok ? svc[0] : $('back')).focus();
-      });
-      [].slice.call(document.querySelectorAll('.svc')).forEach(function (b) {
-        b.addEventListener('click', function () {
-          var left = false, mark = function () { left = true; };
-          window.addEventListener('pagehide', mark, { once: true });
-          location.href = b.getAttribute('data-u');
-          // Andere Brillen-Projekte berichten, dass die Brille fremde Seiten aus einer App heraus nicht öffnet.
-          setTimeout(function () {
-            if (left || document.hidden) return;
-            $('big').className = 'big no'; $('big').textContent = 'Seite öffnet sich nicht';
-            $('why').textContent = 'Die Brille lässt aus einer App heraus keine fremden Seiten zu. Einziger Weg: die Adresse des Dienstes in der Meta-AI-App am Handy direkt als eigene Web-App eintragen.';
-          }, 3000);
-        });
-      });
+      }
+      function note(title, text) {
+        var n = $('note');
+        if (!title) { n.hidden = true; return; }
+        n.innerHTML = '<b></b><span></span>'; n.firstChild.textContent = title; n.lastChild.textContent = text; n.hidden = false;
+      }
+
+      // ---- Kopierschutz-Prüfung (höchstens 2,5 s, damit nie etwas hängen bleibt) ----
+      function setDrm(v, why) {
+        if (widevine !== null) return;
+        widevine = v;
+        var d = $('drm');
+        d.className = 'drm ' + (v ? 'ok' : 'no');
+        d.textContent = v ? 'Kopierschutz: ja' : 'Kopierschutz: nein';
+        say('widevine=' + (v ? 1 : 0) + ' grund=' + why + ' seite=streaming');
+        say('ua ' + String(navigator.userAgent).replace(/[^A-Za-z0-9 ./_;()-]/g, '').slice(0, 150));
+      }
+      try {
+        if (!navigator.requestMediaKeySystemAccess) setDrm(false, 'fehlt');
+        else navigator.requestMediaKeySystemAccess('com.widevine.alpha', CONF).then(function () { setDrm(true, 'ok'); }, function () { setDrm(false, 'abgelehnt'); });
+      } catch (e) { setDrm(false, 'fehler'); }
+      setTimeout(function () { setDrm(false, 'keine-antwort'); }, 2500);
+
+      // ---- Dienst öffnen ----
+      var busy = false;
+      function open(b) {
+        if (busy) return; busy = true;
+        var name = b.getAttribute('data-n'), url = b.getAttribute('data-u'), left = false;
+        var mark = function () { left = true; };
+        window.addEventListener('pagehide', mark, { once: true });
+        note(name + ' wird geöffnet …', widevine === false ? 'Hinweis: Die Brille meldet keinen Kopierschutz. Die Seite öffnet sich vielleicht, Filme starten dann aber nicht.' : 'Anmelden musst du dich dort selbst.');
+        say('open ' + name + ' start');
+        setTimeout(function () { try { location.assign(url); } catch (e) {} }, 150);
+        setTimeout(function () {                      // 2. Versuch: als neues Fenster
+          if (left || document.hidden) return;
+          try { window.open(url, '_blank'); } catch (e) {}
+        }, 2200);
+        setTimeout(function () {
+          busy = false;
+          if (left || document.hidden) { say('open ' + name + ' ok'); return; }
+          say('open ' + name + ' blockiert');
+          note(name + ' öffnet sich nicht', 'Die Brille lässt aus dem untyp-Menü keine fremden Seiten zu. So geht es: In der Meta-AI-App am Handy „' + url.replace('https://', '').replace('/', '') + '“ als eigene Web-App eintragen – genau wie „untyp“.');
+        }, 4500);
+      }
+      [].slice.call(document.querySelectorAll('.svc[data-u]')).forEach(function (b) { b.addEventListener('click', function () { open(b); }); });
+
       function back() { location.href = '../index.html?v=' + Date.now(); }
       $('back').addEventListener('click', back);
-      $('back').focus();
+
+      // ---- Bedienung: Wischen = Auswahl, Pinch = Öffnen ----
+      function items() { return [].slice.call(document.querySelectorAll('#nav [data-f]')); }
+      function focusAt(i) {
+        var list = items(), t = list[Math.max(0, Math.min(list.length - 1, i))];
+        t.focus(); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' });
+      }
       document.addEventListener('keydown', function (e) {
         var k = e.key;
-        if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace') { e.preventDefault(); back(); return; }
-        if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'ArrowLeft' || k === 'ArrowRight') {
+        if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace') {
           e.preventDefault();
-          var list = [].slice.call(document.querySelectorAll('[data-f]')).filter(function (b) { return !b.hidden; });
-          var i = list.indexOf(document.activeElement), n = (k === 'ArrowDown' || k === 'ArrowRight') ? i + 1 : i - 1;
-          var t = list[Math.max(0, Math.min(list.length - 1, n))]; t.focus(); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' });
+          if (!$('note').hidden) { note(null); return; }      // erst den Hinweis schließen
+          back(); return;
+        }
+        if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'ArrowLeft' || k === 'ArrowRight') {
+          e.preventDefault(); note(null);
+          var i = items().indexOf(document.activeElement);
+          focusAt(i < 0 ? 0 : ((k === 'ArrowDown' || k === 'ArrowRight') ? i + 1 : i - 1));
         }
       }, true);
-      history.pushState({ n: 1 }, ''); window.addEventListener('popstate', back);
+      // Der Fokus darf nie verloren gehen – sonst reagiert die Brille nicht auf Wischen
+      setInterval(function () { if (items().indexOf(document.activeElement) < 0) focusAt(0); }, 500);
+      history.pushState({ n: 1 }, '');
+      window.addEventListener('popstate', function () { history.pushState({ n: 1 }, ''); if (!$('note').hidden) note(null); else back(); });
+      focusAt(0);
     })();
   </script>
 </body>
