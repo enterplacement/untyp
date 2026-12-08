@@ -9,40 +9,76 @@
   <meta name="theme-color" content="#000000">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <title>untyp</title>
-  <link rel="stylesheet" href="shared/glass.css?v=1796651516">
+  <link rel="stylesheet" href="shared/glass.css?v=1797010000">
+  <style>
+    .top { display: flex; align-items: baseline; justify-content: space-between; height: 44px; flex: none; padding: 0 8px; }
+    .top h1 { font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
+    .top .clock { font-size: 20px; font-weight: 600; color: var(--text-2); }
+    .grid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(3, 1fr);
+            grid-auto-rows: 232px; align-content: start; padding: 10px 0 0; }
+    .grid::-webkit-scrollbar { display: none; }
+    .app { background: none; border: 0; outline: none; color: var(--text-2); font: inherit; display: flex; flex-direction: column;
+           align-items: center; justify-content: center; gap: 14px; cursor: pointer; }
+    .app .ic { width: 128px; height: 128px; border-radius: 30px; display: grid; place-items: center; border: 4px solid transparent;
+               transition: transform .12s ease-out, border-color .12s; }
+    .app .ic svg { width: 68px; height: 68px; }
+    .app .nm { font-size: 19px; font-weight: 600; white-space: nowrap; }
+    .app .ic { opacity: .72; }
+    .app:focus .ic { transform: scale(1.14); border-color: #fff; opacity: 1; box-shadow: 0 0 0 3px rgba(255,255,255,.25); }
+    .app:focus .nm { color: #fff; font-weight: 800; }
+  </style>
 </head>
 <body>
   <main class="app-root">
     <section class="screen active">
-      <header class="head">
-        <div class="badge" style="background:#ffffff;color:#000">un</div>
-        <div><p class="eyebrow">Meine Apps</p><h1>untyp</h1></div>
-      </header>
-      <nav class="list" id="apps" aria-label="Apps"></nav>
-      <p class="hint">Wischen zum Auswählen · Pinch zum Öffnen</p>
+      <header class="top"><h1>untyp</h1><span class="clock" id="clock"></span></header>
+      <nav class="grid" id="apps" aria-label="Apps"></nav>
     </section>
   </main>
-  <script src="shared/nav.js?v=1796651516"></script>
   <script>
-    // Neue App hinzufügen: einfach einen Eintrag ergänzen und den Ordner /name/ anlegen.
+    // Neue App hinzufügen: einen Eintrag ergänzen und den Ordner /name/ anlegen. Die Symbole sind eigene, neutrale Zeichen.
+    var W = 'fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"';
     var APPS = [
-      { name: 'YouTube', sub: 'Abos, Shorts, Trends', path: 'youtube/index.html', icon: 'YT', color: '#ff3b3b' },
-      { name: 'TikTok', sub: 'Für dich – ein Video nach dem anderen', path: 'tiktok/index.html', icon: 'TT', color: '#fe2c55' },
-      { name: 'Streaming', sub: 'Netflix, Prime Video, Paramount+ – Test', path: 'netflix/index.html', icon: '▶', color: '#e50914' },
-      { name: 'Claude-Spiegel', sub: 'Mac-Chats sehen und steuern', path: 'mirror/index.html', icon: 'C', color: '#d97757' },
-      { name: 'Postfach', sub: 'E-Mails lesen', path: 'mail/index.html', icon: '✉', color: '#0a84ff' },
-      { name: 'Fernseher', sub: 'TV Schlafzimmer fernsteuern', path: 'tv/index.html', icon: 'TV', color: '#4285f4' },
+      { name: 'YouTube', path: 'youtube/index.html', bg: 'linear-gradient(145deg,#ff5a4d,#d1121f)',
+        svg: '<path fill="#fff" d="M26 17.5v29a3 3 0 0 0 4.6 2.5l22.5-14.5a3 3 0 0 0 0-5L30.6 15A3 3 0 0 0 26 17.5z"/>' },
+      { name: 'TikTok', path: 'tiktok/index.html', bg: 'linear-gradient(145deg,#2b2d33,#0c0d10)',
+        svg: '<path ' + W + ' d="M27 46V16l22-5v29"/><circle cx="20" cy="46" r="7" fill="#fff"/><circle cx="42" cy="40" r="7" fill="#fff"/>' },
+      { name: 'Streaming', path: 'netflix/index.html', bg: 'linear-gradient(145deg,#8e5cf7,#4b22b8)',
+        svg: '<rect ' + W + ' x="9" y="22" width="46" height="30" rx="5"/><path ' + W + ' d="M10 22l40-11M22 19l5-7M36 15l5-7"/>' },
+      { name: 'Claude-Spiegel', path: 'mirror/index.html', bg: 'linear-gradient(145deg,#e89a78,#c2603c)',
+        svg: '<path ' + W + ' d="M12 14h40a4 4 0 0 1 4 4v22a4 4 0 0 1-4 4H30l-12 9v-9h-6a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z"/><path ' + W + ' d="M20 25h24M20 33h15"/>' },
+      { name: 'Postfach', path: 'mail/index.html', bg: 'linear-gradient(145deg,#3fa2ff,#0a63d8)',
+        svg: '<rect ' + W + ' x="8" y="15" width="48" height="34" rx="6"/><path ' + W + ' d="M10 19l22 17 22-17"/>' },
+      { name: 'Fernseher', path: 'tv/index.html', bg: 'linear-gradient(145deg,#35c98a,#12895a)',
+        svg: '<rect ' + W + ' x="8" y="13" width="48" height="32" rx="5"/><path ' + W + ' d="M22 54h20M32 45v9"/>' }
     ];
-    var box = document.getElementById('apps');
-    APPS.forEach(function (a) {
-      var b = document.createElement('button');
-      b.className = 'item'; b.setAttribute('data-f', '');
-      b.innerHTML = '<span class="icon" style="background:' + a.color + '">' + a.icon + '</span>' +
-        '<span class="txt"><span class="t" style="display:block">' + a.name + '</span><span class="s" style="display:block">' + a.sub + '</span></span>';
-      b.addEventListener('click', function () { location.href = a.path + '?v=' + Date.now(); });
+    var COLS = 3, box = document.getElementById('apps'), LAST = 'untyp_menu_last';
+    APPS.forEach(function (a, i) {
+      var b = document.createElement('button'); b.className = 'app';
+      b.innerHTML = '<span class="ic" style="background:' + a.bg + '"><svg viewBox="0 0 64 64">' + a.svg + '</svg></span><span class="nm"></span>';
+      b.lastChild.textContent = a.name;
+      b.addEventListener('click', function () { try { localStorage.setItem(LAST, a.path); } catch (e) {} location.href = a.path + '?v=' + Date.now(); });
       box.appendChild(b);
     });
-    GlassNav.focusFirst();
+    var apps = [].slice.call(box.children);
+    function focusAt(i) { var t = apps[Math.max(0, Math.min(apps.length - 1, i))]; t.focus(); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); }
+    document.addEventListener('keydown', function (e) {
+      var i = apps.indexOf(document.activeElement), k = e.key, n = i;
+      if (k === 'ArrowRight') n = i + 1; else if (k === 'ArrowLeft') n = i - 1;
+      else if (k === 'ArrowDown') n = i + COLS; else if (k === 'ArrowUp') n = i - COLS; else return;
+      e.preventDefault();
+      if (i < 0) n = 0;
+      if (n >= apps.length && k === 'ArrowDown' && Math.floor(i / COLS) < Math.floor((apps.length - 1) / COLS)) n = apps.length - 1;   // letzte Reihe ist kürzer
+      if (n < 0 || n >= apps.length) return;
+      focusAt(n);
+    }, true);
+    // Der Fokus darf nie verloren gehen – sonst reagiert die Brille nicht auf Wischen
+    setInterval(function () { if (apps.indexOf(document.activeElement) < 0) focusAt(0); }, 500);
+    function tick() { var d = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; }; document.getElementById('clock').textContent = p(d.getHours()) + ':' + p(d.getMinutes()); }
+    tick(); setInterval(tick, 15000);
+    var last = null; try { last = localStorage.getItem(LAST); } catch (e) {}
+    var start = 0; APPS.forEach(function (a, i) { if (a.path === last) start = i; });
+    focusAt(start);                                 // zuletzt benutzte App ist vorgewählt
   </script>
   <script src="shared/drm-probe.js?v=1796800000"></script>
 </body>
