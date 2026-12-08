@@ -60,6 +60,17 @@
       else if (!st.items.length) msg('Noch keine Videos. Läuft der Brillen-Spiegel am Mac?');
     }).catch(function () { st.loading = false; if (!st.items.length) msg('Keine Verbindung.'); });
   }
+  var CACHE = 'untyp_tt_cache';
+  function saveCache() {
+    try { localStorage.setItem(CACHE, JSON.stringify(st.items.slice(st.pos + 1, st.pos + 41).map(function (v) { return { id: String(v.id), src: v.src, author: v.author || '' }; }))); } catch (e) {}
+  }
+  function startFromCache() {
+    var list = [];
+    try { list = JSON.parse(localStorage.getItem(CACHE) || '[]'); } catch (e) {}
+    list = (Array.isArray(list) ? list : []).filter(function (v) { return v && /^\d{15,22}$/.test(String(v.id)) && seen.indexOf(String(v.id)) < 0; });
+    if (!list.length) return false;
+    st.items = list.slice(0, 20); go(0); return true;
+  }
   function merge(list, first) {
     var have = {}; st.items.forEach(function (v) { have[v.id] = 1; });
     var fresh = list.filter(function (v) { return v && /^\d{15,22}$/.test(String(v.id)) && !have[v.id]; });
@@ -73,7 +84,7 @@
     while (at < st.items.length && st.items[at].src === 'real') at++;
     Array.prototype.splice.apply(st.items, [at, 0].concat(real));
     st.items = st.items.concat(rest);
-    paint();
+    paint(); saveCache();
     if (st.waiting && st.pos >= 0 && st.pos + 1 < st.items.length) { st.waiting = false; go(st.pos + 1); }
   }
   function realAhead() {
@@ -159,10 +170,14 @@
     var v = st.items[n], old = st.cur;
     st.pos = n; st.paused = false; st.waiting = false;
     if ((st.asks || 0) >= 6) st.asks = 5;
-    var s = find(v.id) || makeSlot(v);
-    st.cur = s; s.playing = false; s.t0 = Date.now(); s.wasPrimed = s.primed;
+    if (old) old.watched = Date.now() - (old.t0 || Date.now());
+    var existed = find(v.id);
+    var s = existed || makeSlot(v);
+    st.cur = s; s.playing = false; s.t0 = Date.now(); s.wasPrimed = s.primed; s.wasLoading = !!existed && !s.primed;
+    s.watched = 0;
     st.slots.forEach(function (x) { x.box.className = 'slot' + (x === s ? ' cur' : ''); });
     if (old && old !== s) { park(old); old.playing = false; }
+    if (old) stats.log.length && (stats.log[stats.log.length - 1].watch = stats.log[stats.log.length - 1].watch || old.watched);
     if (s.ready) start(s);
     if (s.primed) {                                   // vorbereitet: Bild steht sofort, kein „Lädt …“
       msg('');
@@ -170,7 +185,8 @@
     } else msg('Lädt …');
     paint(); trim();
     st.watchdog = setTimeout(function () { if (st.cur === s && !s.playing) failed(); }, 12000);
-    preloadSoon(s.primed ? 150 : 1500);               // spätestens nach 1,5 s das nächste vorbereiten
+    preloadSoon(s.primed ? 150 : 1500);
+    saveCache();               // spätestens nach 1,5 s das nächste vorbereiten
     refill();
   }
   function failed() {                // Video lässt sich nicht einbetten oder lädt nicht -> überspringen
@@ -183,13 +199,29 @@
   }
   // ---------- Messung: Wie lange dauert der Wechsel wirklich? (steht im Protokoll am Mac) ----------
   var stats = window.__tt = { log: [] };
+  // Je Wechsel: Wartezeit bis das Video läuft + Zustand (p = fertig vorbereitet, l = lud noch, k = kalt)
+  // + wie lange vorher geschaut wurde. Dazu: wie lange das Vorbereiten auf der Brille dauert.
   function measured(slot) {
-    stats.log.push({ ms: Date.now() - slot.t0, primed: !!slot.wasPrimed });
-    if (stats.log.length % 8 || st.test) return;
-    var last = stats.log.slice(-8), ms = last.map(function (x) { return x.ms; }).sort(function (a, b) { return a - b; });
-    var pr = last.filter(function (x) { return x.primed; }).length;
+    var tag = slot.wasPrimed ? 'p' : (slot.wasLoading ? 'l' : 'k');
+    stats.log.push({ ms: Date.now() - slot.t0, primed: !!slot.wasPrimed, tag: tag, watch: slot.watched || 0 });
+    adapt();
+    if (stats.log.length % 10 || st.test) return;
+    var last = stats.log.slice(-10), ms = last.map(function (x) { return x.ms; }).sort(function (a, b) { return a - b; });
+    var pr = stats.prime.slice(-10).sort(function (a, b) { return a - b; });
     api('mirror-cmd', { session_key: session(), type: 'focus',
-      payload: 'drmtest tiktok wechsel median=' + ms[4] + 'ms max=' + ms[7] + 'ms vorbereitet=' + pr + '/8 vorrat=' + AHEAD }).catch(function () {});
+      payload: 'drmtest tiktok wechsel median=' + ms[5] + 'ms max=' + ms[9] + 'ms vorrat=' + AHEAD +
+        ' vorbereiten=' + (pr.length ? pr[pr.length >> 1] : '-') + 'ms | ' +
+        last.map(function (x) { return x.ms + x.tag + '/' + Math.round(x.watch / 1000) + 's'; }).join(' ') }).catch(function () {});
+  }
+  stats.prime = [];
+  // Wer schneller wischt, als die Brille vorbereiten kann, bekommt ein Video mehr auf Vorrat (höchstens 3)
+  function adapt() {
+    if (hard || st.test) return;
+    var w = stats.log.slice(-6).map(function (x) { return x.watch; }).filter(Boolean).sort(function (a, b) { return a - b; });
+    var pr = stats.prime.slice(-6).sort(function (a, b) { return a - b; });
+    if (w.length < 4 || !pr.length) return;
+    var want = w[w.length >> 1] < pr[pr.length >> 1] * 2 ? 3 : (CFG.ahead || 2);
+    if (want !== AHEAD) { AHEAD = want; preloadSoon(300); }
   }
   window.addEventListener('message', function (e) {
     if (e.origin !== ORIGIN) return;
@@ -203,7 +235,7 @@
       if (slot === st.cur && !st.paused) start(slot);
     } else if (m.type === 'onStateChange') {
       if (slot !== st.cur) {                           // verdecktes Video: anspielen lassen, dann parken
-        if (m.value === 1) { park(slot); slot.primed = true; preloadSoon(100); }
+        if (m.value === 1) { park(slot); if (!slot.primed) stats.prime.push(Date.now() - slot.born); slot.primed = true; preloadSoon(100); }
         return;
       }
       if (m.value === 1) {
@@ -271,5 +303,5 @@
     st.items = TEST.split(',').filter(Boolean).map(function (id) { return { id: id, src: 'real' }; });
     go(0);
   } else if (!session()) { st.dead = true; msg('Bitte zuerst die YouTube-App öffnen und einmal anmelden – TikTok nutzt dieselbe Anmeldung.'); }
-  else { loadFeed(true); askMac(); }
+  else { startFromCache(); loadFeed(true); askMac(); }
 })();
