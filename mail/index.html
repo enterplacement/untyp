@@ -92,7 +92,7 @@
     function toast(t, red) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (red ? ' red' : ''); el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { el.style.display = 'none'; }, red ? 60000 : 1600); }
     function untoast() { clearTimeout(toast.t); $('toast').style.display = 'none'; }
     function hints() {
-      $('hList').textContent = HAS_UP ? 'Pinch = lesen · Halten + ◀ = löschen' : 'Pinch = lesen · ◀ wischen = löschen';
+      $('hList').textContent = HAS_UP ? 'Pinch = lesen · Halten + ◀ = löschen' : 'Pinch = lesen · ◀ wischen, dann Pinch = löschen';
       $('hRead').textContent = HAS_UP ? '▲▼ blättern · ◀▶ andere Mail · Halten + ◀ = löschen' : '▲▼ blättern · ◀▶ andere Mail · Zurück = Liste';
     }
     var readIds = []; try { readIds = JSON.parse(localStorage.getItem(READ) || '[]'); } catch (e) {}
@@ -297,15 +297,18 @@
 
     // ---------- Was meldet die Brille bei Gesten? (einmal fürs Protokoll am Mac, ohne Inhalte) ----------
     var G = { ev: [], last: 0, moves: 0, sent: 0, timer: null };
+    document.addEventListener('visibilitychange', function () { if (document.hidden) gsend(); });
+    window.addEventListener('pagehide', gsend);
     function gsend() {
-      if (!G.ev.length || G.sent >= 2) return; G.sent++;
-      api('mirror-cmd', { session_key: KEY, type: 'focus', payload: ('drmtest gesten ' + G.ev.join(' ')).slice(0, 900) }).catch(function () {});
+      if (!G.ev.length || G.sent >= 4) return; G.sent++;
+      fetch(API + '/mirror-cmd', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true,
+        body: JSON.stringify({ session_key: KEY, type: 'focus', payload: ('drmtest gesten ' + G.ev.join(' ')).slice(0, 900) }) }).catch(function () {});
       G.ev = [];
     }
     function glog(tag) {
-      if (G.sent >= 2 || !KEY) return;
+      if (G.sent >= 4 || !KEY) return;
       var now = Date.now(); G.ev.push(tag + '+' + (G.last ? Math.min(9999, now - G.last) : 0)); G.last = now;
-      if (G.ev.length >= 28) gsend(); else if (!G.timer) G.timer = setTimeout(function () { G.timer = null; gsend(); }, 40000);
+      if (G.ev.length >= 14) gsend(); else if (!G.timer) G.timer = setTimeout(function () { G.timer = null; gsend(); }, 8000);
     }
     ['keydown', 'keyup'].forEach(function (t) { document.addEventListener(t, function (e) { glog((t === 'keydown' ? 'kd' : 'ku') + String(e.key).replace(/[^A-Za-z0-9]/g, '_').slice(0, 12) + (e.repeat ? 'R' : '')); }, true); });
     ['pointerdown', 'pointerup', 'pointercancel', 'click', 'wheel', 'touchstart', 'touchend', 'contextmenu'].forEach(function (t) { document.addEventListener(t, function (e) { glog(t.replace('pointer', 'p') + (e.pointerType ? '_' + e.pointerType : '')); }, true); });
