@@ -103,7 +103,7 @@
     var KEYS = [['playpause', '⏯', 'Play/Pause'], ['volup', '🔊', 'Lauter'], ['voldown', '🔉', 'Leiser'], ['mute', '🔇', 'Stumm'],
                 ['back', '↩', 'Zurück'], ['home', '⌂', 'Home'], ['rew', '⏪', 'Zurück-spulen'], ['ff', '⏩', 'Vor-spulen'],
                 ['chup', 'P+', 'Kanal +'], ['chdown', 'P−', 'Kanal −'], ['power', '⏻', 'Aus/An'], ['_pad', '✥', 'Steuerkreuz'],
-                ['_setup', '⚙', 'Einrichten'], ['_exit', '✕', 'Menü']];
+                ['_setup', '📺', 'Fernseher'], ['_exit', '✕', 'Menü']];
     KEYS.forEach(function (k) {
       var b = document.createElement('button'); b.className = 'k';
       b.innerHTML = '<i></i><span></span>'; b.firstChild.textContent = k[1]; b.lastChild.textContent = k[2];
@@ -134,10 +134,21 @@
       var st = state || {};
       $('setupMsg').textContent = manual && st.s === 'ready' ? 'Verbunden mit ' + (st.name || 'Fernseher') + '.' : (st.msg || 'Verbinde …');
       $('setupList').innerHTML = '';
-      (st.found || []).forEach(function (f, i) {
-        if (st.s === 'found' || manual) setupButton(f.n, f.ip, function () { send('use ' + i); setStatus('Verbinde …'); fastPoll(); });
+      var known = st.known || [], kip = known.map(function (k) { return k.ip; });
+      // Gespeicherte Fernseher: antippen = umschalten (ohne neuen Code)
+      known.forEach(function (k, i) {
+        var on = k.ip === st.ip;
+        setupButton((on ? '● ' : '') + k.n, on ? 'aktiv' : 'umschalten', function () {
+          if (on) { show('sPad'); return; }
+          send('switch ' + i); setStatus('Wechsle zu ' + k.n + ' …'); $('tvName').textContent = k.n; fastPoll(); show('sPad');
+        });
       });
-      setupButton('Fernseher suchen', 'im WLAN', function () { send('scan'); $('setupMsg').textContent = 'Suche …'; fastPoll(); });
+      // Neu gefundene Fernseher (noch nicht gespeichert)
+      (st.found || []).forEach(function (f, i) {
+        if (kip.indexOf(f.ip) >= 0) return;
+        if (st.s === 'found' || manual) setupButton('+ ' + f.n, 'neu verbinden · ' + f.ip, function () { send('use ' + i); setStatus('Verbinde …'); fastPoll(); });
+      });
+      setupButton(known.length ? 'Weiteren Fernseher suchen' : 'Fernseher suchen', 'im WLAN', function () { send('scan'); $('setupMsg').textContent = 'Suche …'; fastPoll(); });
       if (st.s === 'ready' || manual) setupButton('Zur Fernbedienung', '', function () { show('sPad'); });
       setupButton('Zurück zum Menü', '', leave);
       if (screen === 'sSetup') $('setupList').querySelector('button').focus();
