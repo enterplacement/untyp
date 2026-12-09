@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <meta name="theme-color" content="#000000">
+  <title>Zuhause</title>
+  <link rel="stylesheet" href="../shared/glass.css?v=1796900000">
+  <style>
+    .st { font-size: 15px; color: var(--text-3); margin-left: auto; text-align: right; max-width: 230px; line-height: 1.25; }
+    .st.ok { color: #3ddc84; } .st.bad { color: #ff6b6b; }
+    .dev { display: flex; align-items: center; gap: 14px; min-height: 78px; padding: 10px 16px; border-radius: 18px;
+           background: var(--surface); border: 3px solid transparent; color: var(--text); font: inherit; text-align: left; outline: none; flex: none; }
+    .dev:focus { border-color: var(--focus); background: var(--surface-2); }
+    .dev .ic { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 26px; background: #2a2c31; flex: none; }
+    .dev.on .ic { background: #ffcf4a; }
+    .dev .tx { flex: 1; min-width: 0; }
+    .dev .nm { font-size: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dev .bar { height: 8px; border-radius: 4px; background: #33363c; margin-top: 8px; overflow: hidden; }
+    .dev .bar i { display: block; height: 100%; background: #ffcf4a; }
+    .dev .pill { font-size: 18px; font-weight: 800; padding: 6px 12px; border-radius: 999px; background: #33363c; color: var(--text-2); flex: none; }
+    .dev.on .pill { background: #3ddc84; color: #000; }
+    .big { font-size: 22px; line-height: 1.35; color: var(--text-2); padding: 6px 4px 14px; }
+    .act { min-height: 72px; border-radius: 18px; background: var(--surface); border: 3px solid transparent; color: var(--text);
+           font: inherit; font-size: 22px; font-weight: 700; outline: none; flex: none; }
+    .act:focus { border-color: var(--focus); background: var(--surface-2); }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="screen active" id="sMain">
+      <header class="head"><div class="badge" style="background:linear-gradient(145deg,#ffb347,#f07b1a)">⌂</div>
+        <div><p class="eyebrow">Alexa</p><h1>Zuhause</h1></div><p class="st" id="st"></p></header>
+      <p class="big" id="msg" style="display:none"></p>
+      <nav class="list" id="list"></nav>
+      <p class="hint" id="hint">Wischen wählt · Pinch an/aus · ◀ ▶ dimmen</p>
+    </section>
+  </main>
+  <script src="config.js?v=1797100000"></script>
+  <script>
+  (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var KEY = localStorage.getItem('untyp_yt_session');
+    var state = null, lastT = 0, pollTimer = null, fastUntil = 0, focusId = null, dimT = {};
+    var ICON = { LIGHT: '💡', SMARTPLUG: '🔌', SWITCH: '🔘', FAN: '🌀', TV: '📺', SPEAKER: '🔊', THERMOSTAT: '🌡' };
+
+    function send(cmd) {
+      if (!KEY) return;
+      var body = JSON.stringify({ session_key: KEY, type: 'focus', payload: 'home ' + cmd });
+      fetch(HOME_CONF.api + '/cmd-fast', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true, body: body })
+        .then(function (r) { if (!r.ok) throw 0; })
+        .catch(function () { fetch(HOME_CONF.api + '/mirror-cmd', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true, body: body }).catch(function () {}); });
+      fastPoll();
+    }
+    function setStatus(t, cls) { $('st').textContent = t || ''; $('st').className = 'st' + (cls ? ' ' + cls : ''); }
+    function leave() { location.href = '../index.html?v=' + Date.now(); }
+    function btn(cls, html, fn) { var b = document.createElement('button'); b.className = cls; b.innerHTML = html; b.addEventListener('click', fn); return b; }
+    function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+    function render() {
+      var L = $('list'), st = state || { s: 'busy', devices: [] };
+      var keep = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : null;
+      focusId = keep || focusId;
+      L.innerHTML = '';
+      if (st.s === 'login') {
+        $('msg').style.display = ''; $('hint').textContent = 'Pinch = anmelden';
+        $('msg').textContent = st.waiting ? 'Am Mac hat sich die Amazon-Anmeldung geöffnet. Dort anmelden und danach die Adresse ins Fenster einfügen.'
+                                           : 'Einmal mit deinem Amazon-Konto verbinden. Die Anmeldung öffnet sich am Mac.';
+        L.appendChild(btn('act', st.waiting ? 'Warte auf Anmeldung am Mac …' : 'Am Mac bei Amazon anmelden', function () { send('login'); }));
+        L.appendChild(btn('act', 'Zurück zum Menü', leave));
+        L.firstChild.focus(); return;
+      }
+      if (!(st.devices || []).length) {
+        $('msg').style.display = ''; $('msg').textContent = st.s === 'busy' || !state ? 'Lade Geräte von Alexa …' : (st.msg || 'Keine schaltbaren Geräte gefunden.');
+        L.appendChild(btn('act', 'Neu laden', function () { send('refresh'); }));
+        L.appendChild(btn('act', 'Zurück zum Menü', leave));
+        L.firstChild.focus(); return;
+      }
+      $('msg').style.display = 'none'; $('hint').textContent = 'Wischen wählt · Pinch an/aus · ◀ ▶ dimmen';
+      st.devices.forEach(function (d) {
+        var b = btn('dev' + (d.on ? ' on' : ''),
+          '<span class="ic">' + (ICON[d.kind] || '⚡') + '</span><span class="tx"><div class="nm">' + esc(d.n) + '</div>' +
+          (d.dim ? '<div class="bar"><i style="width:' + (d.on ? (d.b || 100) : 0) + '%"></i></div>' : '') +
+          '</span><span class="pill">' + (d.on === null || d.on === undefined ? '?' : d.on ? (d.dim && d.b ? d.b + ' %' : 'AN') : 'AUS') + '</span>',
+          function () { d.on = !d.on; send('toggle ' + d.id); render(); });
+        b.dataset.id = d.id; L.appendChild(b);
+      });
+      L.appendChild(btn('act', '↻ Neu laden', function () { send('refresh'); }));
+      var f = focusId && L.querySelector('[data-id="' + focusId + '"]');
+      (f || L.firstChild).focus();
+    }
+    function apply(st) {
+      state = st;
+      if (st.s === 'ready') setStatus('● ' + (st.msg || 'verbunden'), 'ok');
+      else if (st.s === 'error') setStatus(st.msg, 'bad');
+      else setStatus(st.msg || '');
+      render();
+    }
+    function poll() {
+      fetch('https://ntfy.sh/' + HOME_CONF.statusTopic + '/json?poll=1&since=' + (lastT ? lastT : '24h'))
+        .then(function (r) { return r.text(); })
+        .then(function (txt) {
+          var last = null;
+          txt.split('\n').forEach(function (l) { try { var o = JSON.parse(l); if (o.event === 'message') last = o; } catch (e) {} });
+          if (last && last.time >= lastT) { lastT = last.time; try { apply(JSON.parse(last.message)); } catch (e) {} }
+        }).catch(function () {});
+    }
+    function fastPoll() { fastUntil = Date.now() + 60000; clearTimeout(pollTimer); pollTimer = setTimeout(loop, 700); }
+    function loop() {
+      poll();
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(loop, (state && (state.s === 'busy' || state.waiting)) || Date.now() < fastUntil ? 1200 : 15000);
+    }
+    function dim(d, delta) {
+      if (!d || !d.dim) return;
+      d.b = Math.max(10, Math.min(100, (d.on ? (d.b || 100) : 0) + delta)); d.on = true; render();
+      clearTimeout(dimT[d.id]); dimT[d.id] = setTimeout(function () { send('bright ' + d.id + ' ' + d.b); }, 450);
+    }
+
+    document.addEventListener('keydown', function (e) {
+      var k = e.key, back = (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace');
+      var list = [].slice.call(document.querySelectorAll('#list button')), i = list.indexOf(document.activeElement);
+      if (back) { e.preventDefault(); return leave(); }
+      if (k === 'ArrowDown' || k === 'ArrowUp') {
+        e.preventDefault();
+        var t = list[Math.max(0, Math.min(list.length - 1, i < 0 ? 0 : i + (k === 'ArrowDown' ? 1 : -1)))];
+        if (t) { t.focus(); focusId = t.dataset.id || null; t.scrollIntoView({ block: 'nearest' }); }
+        return;
+      }
+      if (k === 'ArrowRight' || k === 'ArrowLeft') {
+        e.preventDefault();
+        var id = document.activeElement && document.activeElement.dataset.id;
+        var d = state && (state.devices || []).filter(function (x) { return x.id === id; })[0];
+        dim(d, k === 'ArrowRight' ? 20 : -20);
+      }
+    }, true);
+    history.pushState({ n: 1 }, '');
+    window.addEventListener('popstate', function () { history.pushState({ n: 1 }, ''); leave(); });
+
+    if (!KEY) {
+      $('msg').style.display = ''; $('msg').textContent = 'Bitte zuerst einmal YouTube im untyp-Menü öffnen (verbindet die Brille), dann hierher zurück.';
+      $('list').appendChild(btn('act', 'Zurück zum Menü', leave)); $('list').firstChild.focus(); return;
+    }
+    render(); send('open'); loop();
+  })();
+  </script>
+</body>
+</html>
