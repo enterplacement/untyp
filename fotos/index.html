@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <meta name="theme-color" content="#000000">
+  <title>Fotos</title>
+  <link rel="stylesheet" href="../shared/glass.css?v=1797200000">
+  <style>
+    .app-root { padding: 0; }
+    .stage { position: relative; width: 600px; height: 470px; background: #000; flex: none; overflow: hidden; }
+    .stage img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .stage .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 40px; font-size: 22px; line-height: 1.4; color: var(--text-2); }
+    .top { position: absolute; left: 12px; right: 12px; top: 10px; display: flex; justify-content: space-between; font-size: 17px; font-weight: 700; }
+    .top span { background: rgba(0,0,0,.65); padding: 5px 12px; border-radius: 999px; }
+    .sent { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: #3ddc84; color: #000; font-size: 19px; font-weight: 800; padding: 7px 16px; border-radius: 999px; display: none; white-space: nowrap; }
+    .arrow { position: absolute; top: 50%; transform: translateY(-50%); font-size: 40px; color: rgba(255,255,255,.55); }
+    .bar { height: 130px; padding: 12px 18px 16px; display: flex; flex-direction: column; gap: 6px; flex: none; }
+    .go { flex: 1; border-radius: 20px; border: 3px solid var(--focus); background: #d97757; color: #fff; font: inherit; font-size: 28px; font-weight: 800; outline: none; }
+    .go.done { background: #26292e; color: #3ddc84; }
+    .hint2 { font-size: 13px; color: var(--text-3); text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="app-root">
+    <div class="stage" id="stage">
+      <img id="img" alt="">
+      <div class="msg" id="msg">Lade Fotos …</div>
+      <div class="top"><span id="pos"></span><span id="time"></span></div>
+      <div class="arrow" style="left:8px" id="al">‹</div><div class="arrow" style="right:8px" id="ar">›</div>
+      <div class="sent" id="sent">✓ Bei Claude</div>
+    </div>
+    <div class="bar">
+      <button class="go" id="go">An Claude</button>
+      <p class="hint2">◀ ▶ wischen = blättern · Pinch = an Claude · zurück = Menü</p>
+    </div>
+  </main>
+  <script>
+  (function () {
+    var API = 'https://untyp.com/api/public';
+    var $ = function (id) { return document.getElementById(id); };
+    var KEY = null; try { KEY = localStorage.getItem('untyp_yt_session'); } catch (e) {}
+    var items = [], idx = 0, busy = false;
+
+    function post(fn, body) {
+      return fetch(API + '/' + fn, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw j; return j; }); });
+    }
+    function fmt(t) {
+      if (!t) return '';
+      var d = new Date(t), n = new Date();
+      var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      return d.toDateString() === n.toDateString() ? 'heute ' + hm : ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '. ' + hm;
+    }
+    function show() {
+      var go = $('go');
+      if (!items.length) {
+        $('img').style.display = 'none'; $('msg').style.display = 'grid';
+        $('msg').textContent = 'Noch keine Fotos.\nMach ein Foto mit der Brille – die App „untyp Foto“ am Handy lädt es hoch.';
+        $('pos').textContent = ''; $('time').textContent = ''; $('sent').style.display = 'none';
+        $('al').style.display = $('ar').style.display = 'none';
+        go.textContent = 'Neu laden'; go.className = 'go'; return;
+      }
+      idx = Math.max(0, Math.min(items.length - 1, idx));
+      var it = items[idx];
+      $('msg').style.display = 'none'; $('img').style.display = 'block';
+      $('img').src = API + '/photo-file?size=thumb&key=' + encodeURIComponent(it.file_key);
+      $('pos').textContent = (idx + 1) + ' / ' + items.length;
+      $('time').textContent = fmt(it.taken_at || it.created_at);
+      $('al').style.display = idx < items.length - 1 ? 'block' : 'none';
+      $('ar').style.display = idx > 0 ? 'block' : 'none';
+      var done = !!it.for_claude_at;
+      $('sent').style.display = done ? 'block' : 'none';
+      go.textContent = done ? '✓ Bei Claude · zurücknehmen' : 'An Claude';
+      go.className = 'go' + (done ? ' done' : '');
+      // Nachbarbilder vorladen
+      [idx - 1, idx + 1].forEach(function (j) { if (items[j]) { var im = new Image(); im.src = API + '/photo-file?size=thumb&key=' + encodeURIComponent(items[j].file_key); } });
+    }
+    function load(keepId) {
+      if (!KEY) { $('msg').textContent = 'Bitte zuerst einmal die YouTube-App öffnen und anmelden.'; return; }
+      return post('photo-list', { session_key: KEY }).then(function (j) {
+        var cur = items[idx] && items[idx].id, wasNewest = idx === 0;
+        var fresh = j.items || [];
+        var grew = items.length && fresh.length && fresh[0].id !== items[0].id;
+        items = fresh;
+        if (grew && wasNewest) idx = 0;
+        else if (cur) { var k = items.findIndex(function (x) { return x.id === cur; }); idx = k < 0 ? 0 : k; }
+        show();
+      }).catch(function () { if (!items.length) $('msg').textContent = 'Keine Verbindung – versuche es gleich nochmal.'; });
+    }
+    function toggle() {
+      if (!items.length) { load(); return; }
+      if (busy) return; busy = true;
+      var it = items[idx], want = !it.for_claude_at;
+      $('go').textContent = '…';
+      post('photo-mark', { session_key: KEY, id: it.id, for_claude: want }).then(function (j) {
+        it.for_claude_at = j.for_claude_at || null;
+      }).catch(function () { $('go').textContent = 'Fehler – nochmal pinchen'; })
+        .then(function () { busy = false; show(); });
+    }
+    $('go').addEventListener('click', toggle);
+    document.addEventListener('keydown', function (e) {
+      var k = e.key;
+      if (k === 'ArrowLeft' || k === 'ArrowDown') { e.preventDefault(); if (idx < items.length - 1) { idx++; show(); } }
+      else if (k === 'ArrowRight' || k === 'ArrowUp') { e.preventDefault(); if (idx > 0) { idx--; show(); } }
+      else if (k === 'Escape' || k === 'Backspace' || k === 'GoBack' || k === 'BrowserBack') { e.preventDefault(); location.href = '../index.html?v=' + Date.now(); }
+    });
+    setInterval(function () { if (document.activeElement !== $('go')) $('go').focus(); }, 400);
+    $('go').focus();
+    load(); setInterval(load, 6000);
+  })();
+  </script>
+</body>
+</html>
